@@ -5,6 +5,7 @@ ShellRoot {
     id: root
     property int step: 0
     property int ticks: 0
+    property int disabledAt: 0
     property bool sawInput: false
     property bool sawMiss: false
     Service {
@@ -28,7 +29,7 @@ ShellRoot {
         interval: 25; repeat: true; running: true
         onTriggered: {
             root.ticks++
-            if (root.ticks > 500 || svc.failure) {
+            if (root.ticks > 680 || svc.failure) {
                 console.log("Failure", root.step, svc.phase, svc.triggerState, svc.failure)
                 Qt.quit()
                 return
@@ -68,6 +69,37 @@ ShellRoot {
                 break
             case 7:
                 if (svc.phase !== "idle" || svc.triggerState !== "off") return
+                view.wakePhrase = "Missing Package"
+                view.opened = true
+                view.triggerEnabled = true
+                break
+            case 8: // The optional dependency never gates a manual start.
+                if (svc.triggerState !== "needsPackage" || svc.phase !== "idle") return
+                svc.quickToggle()
+                break
+            case 9:
+                if (!svc.live || svc.triggerState !== "off") return
+                svc.stop()
+                view.opened = true
+                view.wakePhrase = "First Download"
+                break
+            case 10: // A failed model fetch can be retried from the panel.
+                if (svc.triggerState !== "modelError" || svc.phase !== "idle") return
+                svc.retryTrigger()
+                break
+            case 11: // Closing the panel must not cancel or duplicate a download.
+                if (svc.triggerState !== "downloading") return
+                view.opened = false
+                break
+            case 12:
+                if (svc.triggerState !== "listening" || svc.phase !== "idle") return
+                view.triggerEnabled = false
+                root.disabledAt = root.ticks
+                break
+            case 13:
+                if (svc.triggerState !== "off" || svc.phase !== "idle") return
+                // Stay alive past the simulated match and verify it is discarded.
+                if (root.ticks - root.disabledAt < 20) return
                 console.log("LIFECYCLE_OK")
                 Qt.quit()
                 return

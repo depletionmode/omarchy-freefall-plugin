@@ -24,12 +24,14 @@ BarWidget {
     readonly property bool building: phase === "building"
     readonly property int elapsed: service?.elapsed ?? 0
     readonly property bool triggerEnabled: setting("voiceTrigger", false) === true
-    readonly property string wakePhrase: String(setting("wakePhrase", "Hey Skydive")).slice(0, 64)
-    readonly property string sensitivity: ["low", "medium", "high"].includes(setting("sensitivity", "")) ? settings.sensitivity : "low"
+    readonly property string wakePhrase: String(setting("wakePhrase", "Okay Skydive")).slice(0, 64)
+    readonly property string sensitivity: ["low", "medium", "high"].includes(setting("sensitivity", "")) ? settings.sensitivity : "medium"
     readonly property string triggerState: service?.triggerState ?? "off"
     readonly property bool listening: triggerState === "listening"
     readonly property bool testing: listening || triggerState === "heard"
-    readonly property bool triggerError: ["needsPackage", "unknownPhrase", "listenerError", "audioError"].includes(triggerState)
+    readonly property bool setupError: ["needsPackage", "modelError", "listenerError"].includes(triggerState)
+    readonly property bool configuring: setupError || triggerState === "downloading"
+    readonly property bool triggerError: setupError || ["unknownPhrase", "audioError"].includes(triggerState)
     readonly property bool live: phase === "live"
     readonly property bool activeSession: live || phase === "starting" || phase === "stopping"
     readonly property string counter: String(Math.floor(elapsed / 60)).padStart(2, "0") + ":" + String(elapsed % 60).padStart(2, "0")
@@ -112,8 +114,8 @@ BarWidget {
                 spacing: Style.space(9)
                 Label { text: "󰲴"; font.pixelSize: Style.space(23); color: root.tint }
                 Label { text: "Freefall"; font.bold: true; font.pixelSize: Style.space(19); Layout.fillWidth: true }
-                Rectangle { width: Style.space(7); height: width; radius: width/2; color: root.activeSession ? Commons.Color.urgent : root.testing ? Commons.Color.accent : Commons.Color.muted }
-                Label { text: root.live ? root.counter : tr.t(root.testing ? "testing" : root.phase); font.pixelSize: Style.font.bodySmall }
+                Rectangle { width: Style.space(7); height: width; radius: width/2; color: root.activeSession || root.triggerError ? Commons.Color.urgent : root.testing ? Commons.Color.accent : Commons.Color.muted }
+                Label { text: root.live ? root.counter : tr.t(root.testing ? "testing" : root.setupError ? "setupNeeded" : root.phase); font.pixelSize: Style.font.bodySmall }
             }
             Rectangle {
                 visible: root.phase === "idle"
@@ -151,6 +153,7 @@ BarWidget {
                 Layout.fillWidth: true
                 spacing: Style.space(8)
                 RowLayout {
+                    visible: !root.configuring
                     Layout.fillWidth: true
                     Label { text: tr.t("phrase"); font.pixelSize: Style.font.bodySmall; Layout.preferredWidth: sensitivityLabel.implicitWidth }
                     TextField {
@@ -171,6 +174,7 @@ BarWidget {
                     }
                 }
                 RowLayout {
+                    visible: !root.configuring
                     Layout.fillWidth: true
                     spacing: Style.space(4)
                     Label { id: sensitivityLabel; text: tr.t("sensitivity"); font.pixelSize: Style.font.bodySmall }
@@ -189,7 +193,7 @@ BarWidget {
                     }
                 }
                 RowLayout {
-                    visible: !root.triggerError
+                    visible: !root.triggerError && !root.configuring
                     Layout.fillWidth: true
                     spacing: Style.space(8)
                     Label {
@@ -206,7 +210,7 @@ BarWidget {
                             width: parent.width * (root.service?.micLevel ?? 0) / 100
                             radius: height / 2
                             color: root.tint
-                            Behavior on width { NumberAnimation { duration: 95 } }
+                            Behavior on width { NumberAnimation { duration: Style.duration(95); easing.type: Easing.OutCubic } }
                         }
                     }
                 }
@@ -220,8 +224,15 @@ BarWidget {
                     font.bold: root.triggerState === "heard"
                     text: tr.t(root.triggerState === "off" ? "paused" : root.listening ? root.service.micActivity : root.triggerState)
                 }
+                Button {
+                    visible: root.setupError
+                    text: tr.t("retry")
+                    bordered: true
+                    focusable: true
+                    onClicked: root.service?.retryTrigger()
+                }
                 Label {
-                    visible: !root.triggerError
+                    visible: !root.triggerError && !root.configuring
                     Layout.fillWidth: true
                     font.pixelSize: Style.font.bodySmall
                     opacity: 0.78

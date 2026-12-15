@@ -23,6 +23,20 @@ class Service(unittest.TestCase):
                 "wake/listen": """
                     echo "$@" >>"$HOME/heard"
                     test ! -e "$HOME/live" || exit 13
+                    if [[ $1 == --prepare ]]; then
+                        # Setup output can never count as a wake event.
+                        echo listening
+                        echo match
+                        sleep 0.4
+                        if [[ ! -e $HOME/failed ]]; then
+                            touch "$HOME/failed"
+                            exit 24
+                        fi
+                        touch "$HOME/model"
+                        exit 0
+                    fi
+                    [[ $* != *"Missing Package" ]] || exit 20
+                    [[ $* != *"First Download" || -e $HOME/model ]] || exit 24
                     touch "$HOME/listening"
                     trap 'rm -f "$HOME/listening"' EXIT
                     trap 'exit 15' TERM
@@ -66,11 +80,13 @@ class Service(unittest.TestCase):
             self.assertIn("LIFECYCLE_OK", result.stdout, result.stdout[-1800:])
             self.assertEqual(
                 (home / "starts").read_text().splitlines(),
-                ["--bar", "--bar"],
+                ["--bar", "--bar", "--bar"],
             )
             self.assertEqual(
                 (home / "heard").read_text().splitlines(),
-                ["--test low Hey Skydive", "low Hey Skydive", "low Hey Skydive", "medium Hello Computer"],
+                ["--test low Hey Skydive", "low Hey Skydive", "low Hey Skydive", "medium Hello Computer",
+                 "--test medium Missing Package", "--test medium First Download", "--prepare",
+                 "--test medium First Download", "--prepare", "medium First Download"],
             )
             self.assertFalse((home / "listening").exists())
             self.assertFalse((home / "live").exists())

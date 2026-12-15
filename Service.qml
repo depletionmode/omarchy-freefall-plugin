@@ -62,6 +62,7 @@ Item {
         worker.signal(15)
     }
     function clear() { if (live) worker.write("/clear\n") }
+    function retryTrigger() { wake.reset() }
     function update(line) {
         if (phase === "starting" && line === "ready") phase = "live"
         if (phase === "starting" && line === "building") {
@@ -75,8 +76,8 @@ Item {
         id: wake
         armed: !root.locked && root.phase === "idle" && !cooldown.running && !!root.first?.triggerEnabled
         testing: root.panelOpen
-        phrase: root.first?.wakePhrase ?? "Hey Skydive"
-        sensitivity: root.first?.sensitivity ?? "low"
+        phrase: root.first?.wakePhrase ?? "Okay Skydive"
+        sensitivity: root.first?.sensitivity ?? "medium"
         onReleased: Qt.callLater(root.launchWhenReleased)
         onTriggered: {
             if (armed && !root.panelOpen && !root.locked && root.phase === "idle") root.start()

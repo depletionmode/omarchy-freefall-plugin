@@ -7,8 +7,8 @@ Item {
     id: root
     property bool armed: false
     property bool testing: false
-    property string phrase: "Hey Skydive"
-    property string sensitivity: "low"
+    property string phrase: "Okay Skydive"
+    property string sensitivity: "medium"
     property string status: "off"
     property int level: 0
     property int quietFrames: 0
@@ -36,9 +36,11 @@ Item {
         }
     }
     onArmedChanged: reset()
-    onTestingChanged: reset()
-    onPhraseChanged: reset()
-    onSensitivityChanged: reset()
+    // Model preparation never opens the mic. Let it finish across panel
+    // changes and start with the latest settings once the files are ready.
+    onTestingChanged: if (!["downloading", "modelError", "needsPackage", "listenerError"].includes(status)) reset()
+    onPhraseChanged: if (status !== "downloading") reset()
+    onSensitivityChanged: if (status !== "downloading") reset()
     Component.onDestruction: {
         discarded = true
         retry.stop()
@@ -55,10 +57,14 @@ Item {
             if (!root.armed || listener.running) return
             root.matched = false
             root.discarded = false
-            root.status = "preparing"
-            listener.command = root.testing
-                ? [root.program, "--test", root.sensitivity, root.phrase]
-                : [root.program, root.sensitivity, root.phrase]
+            if (root.status === "downloading") {
+                listener.command = [root.program, "--prepare"]
+            } else {
+                root.status = "preparing"
+                listener.command = root.testing
+                    ? [root.program, "--test", root.sensitivity, root.phrase]
+                    : [root.program, root.sensitivity, root.phrase]
+            }
             listener.running = true
         }
     }
@@ -66,7 +72,7 @@ Item {
         id: listener
         stdout: SplitParser {
             onRead: line => {
-                if (root.discarded || !root.armed) return
+                if (root.discarded || !root.armed || root.status === "downloading") return
                 if (line === "listening") root.status = "listening"
                 if (root.status !== "listening") return
                 if (line === (root.testing ? "heard" : "match")) root.matched = true
@@ -91,6 +97,17 @@ Item {
             root.level = 0
             root.activity = ""
             clearActivity.stop()
+            if (root.status === "downloading") {
+                if (code === 0 && exitStatus === 0) Qt.callLater(root.reset)
+                else root.status = code === 20 ? "needsPackage" : "modelError"
+                return
+            }
+            if (code === 24 && exitStatus === 0) {
+                root.status = "downloading"
+                retry.interval = 50
+                retry.restart()
+                return
+            }
             if (code === 0 && exitStatus === 0 && root.matched) {
                 if (!root.testing) {
                     root.triggered()

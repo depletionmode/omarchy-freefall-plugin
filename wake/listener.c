@@ -1,16 +1,33 @@
 // Local, one-shot keyword detector. Nothing here can launch a session.
 // The parent must see a clean exit and recheck the panel and lock state.
-#include <pocketsphinx.h>
+#include <json-c/json.h>
 #include <pulse/simple.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
 #include <unistd.h>
+#include <vosk_api.h>
 
-enum { RATE = 16000, LIMIT = 6 * RATE, PAD = 70 * RATE / 1000 };
-enum { NO_MATCH = 1, BAD_MODEL = 22, AUDIO_ERROR = 23 };
+// PipeWire's webrtc-audio-processing-1 exports the WebRTC VAD C interface
+// but omits common_audio/vad/include/webrtc_vad.h from its installed headers.
+typedef struct WebRtcVadInst VadInst;
+VadInst *WebRtcVad_Create(void);
+void WebRtcVad_Free(VadInst *vad);
+int WebRtcVad_Init(VadInst *vad);
+int WebRtcVad_Process(VadInst *vad, int rate, const int16_t *samples, size_t length);
+
+enum { RATE = 16000, FRAME = 30 * RATE / 1000, WINDOW = 10, PRE_ROLL = 12 * FRAME,
+       LIMIT = 6 * RATE, PAD = RATE / 5 };
+enum { NO_MATCH = 1, UNKNOWN_PHRASE = 21, BAD_MODEL = 22, AUDIO_ERROR = 23 };
+
+struct detector {
+    VoskModel *model;
+    const char *phrase, *alternative, *grammar;
+    double word_min, phrase_min;
+};
 
 static int peak(const int16_t *audio, size_t n) {
     int value = 0;
@@ -21,113 +38,139 @@ static int peak(const int16_t *audio, size_t n) {
     return value;
 }
 
-static int decode(ps_decoder_t *decoder, const int16_t *audio, size_t n) {
-    // Pass the complete utterance so cepstral normalization uses this
-    // speaker's phrase, even on the first attempt after opening the mic.
-    return ps_start_utt(decoder) >= 0 &&
-           ps_process_raw(decoder, audio, n, 0, 1) >= 0 &&
-           ps_end_utt(decoder) >= 0;
-}
-
-static int recognize(ps_decoder_t *decoder, int16_t *audio, size_t n) {
-    // Allow the last consonant to settle before the keyword search applies
-    // its detection delay. Full-utterance normalization handles quiet input.
-    memset(audio + n, 0, PAD * sizeof(*audio));
-    if (!decode(decoder, audio, n + PAD)) return BAD_MODEL;
-    const char *hyp = ps_get_hyp(decoder, NULL);
-    if (!hyp || strcmp(hyp, "trigger")) return NO_MATCH;
-    ps_seg_t *seg = ps_seg_iter(decoder);
-    if (!seg) return NO_MATCH;
-    int start, end;
-    ps_seg_frames(seg, &start, &end);
-    ps_seg_free(seg);
-    // Reject keywords buried in longer sentences (100 frames per second).
-    if (start > 45 || ps_get_n_frames(decoder) - end > 45) return NO_MATCH;
-
-    // A near miss can swap places with the trigger when speech starts a
-    // few milliseconds later in a 10 ms feature frame. Require agreement
-    // at two offsets. This only runs on an isolated keyword candidate.
-    if (ps_activate_search(decoder, "check") < 0) return BAD_MODEL;
-    int votes = 0;
-    for (int i = 0; i < 3; ++i) {
-        size_t skip = i * RATE / 300;
-        if (!decode(decoder, audio + skip, n + PAD - skip)) return BAD_MODEL;
-        hyp = ps_get_hyp(decoder, NULL);
-        votes += hyp && !strcmp(hyp, "trigger") ? 1 : -1;
-        if (abs(votes) == 2) break;
+static int matches(const struct detector *d, json_object *result) {
+    json_object *text = json_object_object_get(result, "text");
+    json_object *words = json_object_object_get(result, "result");
+    if (!json_object_is_type(text, json_type_string) ||
+        !json_object_is_type(words, json_type_array) || json_object_array_length(words) < 2)
+        return 0;
+    const char *heard = json_object_get_string(text);
+    if (strcmp(heard, d->phrase) && strcmp(heard, d->alternative)) return 0;
+    double sum = 0;
+    size_t count = json_object_array_length(words);
+    for (size_t i = 0; i < count; i++) {
+        json_object *word = json_object_array_get_idx(words, i);
+        double confidence = json_object_get_double(json_object_object_get(word, "conf"));
+        if (!(confidence >= d->word_min && confidence <= 1)) return 0;
+        sum += confidence;
     }
-    if (ps_activate_search(decoder, NULL) < 0) return BAD_MODEL;
-    return votes > 0 ? 0 : NO_MATCH;
+    return sum >= count * d->phrase_min;
 }
 
-static int listen_for(ps_decoder_t *decoder, ps_endpointer_t *ep,
-                      pa_simple *mic, int testing) {
-    const size_t n = ps_endpointer_frame_size(ep);
-    int16_t samples[n], audio[LIMIT + PAD];
+static int recognize(const struct detector *d, int16_t *audio, size_t length) {
+    // Share the loaded model, but avoid carrying adaptation or a partial
+    // transcript from one utterance into the next. Never act on partials.
+    VoskRecognizer *r = vosk_recognizer_new_grm(d->model, RATE, d->grammar);
+    if (!r) return BAD_MODEL;
+    vosk_recognizer_set_words(r, 1);
+    // Normalize quiet speech only after voice detection. Never amplify the
+    // idle microphone or let gain change the level shown in the panel.
+    int top = peak(audio, length);
+    if (top > 0 && top < 8000) {
+        int gain = 14000 / top;
+        if (gain > 40) gain = 40;
+        for (size_t i = 0; i < length; ++i) audio[i] *= gain;
+    }
+    memset(audio + length, 0, PAD * sizeof(*audio));
+    int code = BAD_MODEL;
+    if (vosk_recognizer_accept_waveform_s(r, audio, length + PAD) >= 0) {
+        const char *data = vosk_recognizer_final_result(r);
+        json_object *result = data ? json_tokener_parse(data) : NULL;
+        if (result) {
+            code = matches(d, result) ? 0 : NO_MATCH;
+            json_object_put(result);
+        }
+    }
+    vosk_recognizer_free(r);
+    return code;
+}
+
+static int listen_for(const struct detector *d, VadInst *vad, pa_simple *mic, int testing) {
+    int16_t samples[FRAME], audio[LIMIT + PAD];
     size_t length = 0, meter_samples = 0;
-    int meter_peak = 0;
+    int meter_peak = 0, talking = 0;
+    int window[WINDOW] = {0}, index = 0, voiced = 0;
     for (;;) {
         if (mic) {
             if (pa_simple_read(mic, samples, sizeof(samples), NULL) < 0)
                 return AUDIO_ERROR;
-        } else if (fread(samples, sizeof(*samples), n, stdin) != n) {
+        } else if (fread(samples, sizeof(*samples), FRAME, stdin) != FRAME) {
             return NO_MATCH;
         }
         // The armed listener never reports levels or individual utterances.
         if (testing) {
-            int value = peak(samples, n);
+            int value = peak(samples, FRAME);
             if (value > meter_peak) meter_peak = value;
-            meter_samples += n;
+            meter_samples += FRAME;
             if (meter_samples >= RATE / 10) {
                 printf("level %d\n", 100 * meter_peak / (meter_peak + 2000));
                 meter_samples = 0;
                 meter_peak = 0;
             }
         }
-        int talking = ps_endpointer_in_speech(ep);
-        const int16_t *speech = ps_endpointer_process(ep, samples);
-        if (!speech) continue;
-        if (!talking) {
-            length = 0;
-            if (testing) puts("speech");
+        int speech = WebRtcVad_Process(vad, RATE, samples, FRAME);
+        if (speech < 0) return BAD_MODEL;
+        voiced += speech - window[index];
+        window[index] = speech;
+        index = (index + 1) % WINDOW;
+
+        // Retain the decision window plus 60 ms for a soft first consonant.
+        if (!talking && length == PRE_ROLL) {
+            length -= FRAME;
+            memmove(audio, audio + FRAME, length * sizeof(*audio));
         }
-        // Wait for a pause after long background speech. Never treat the
-        // middle of an ongoing conversation as a standalone wake phrase.
-        if (length + n <= LIMIT) {
-            memcpy(audio + length, speech, n * sizeof(*audio));
-            length += n;
+        if (length + FRAME <= LIMIT) {
+            memcpy(audio + length, samples, sizeof(samples));
+            length += FRAME;
         } else if (length <= LIMIT) {
+            // Discard the entire stretch of continuous speech until a pause.
             length = LIMIT + 1;
             if (testing) puts("continuous");
         }
-        if (!ps_endpointer_in_speech(ep)) {
-            int result = length <= LIMIT ? recognize(decoder, audio, length) : NO_MATCH;
+        if (!talking && voiced >= 8) {
+            talking = 1;
+            if (testing) puts("speech");
+        }
+        if (talking && voiced <= 2) {
+            int result = length <= LIMIT ? recognize(d, audio, length) : NO_MATCH;
             if (result != NO_MATCH) return result;
             if (testing) puts("miss");
+            talking = 0;
+            length = 0;
         }
     }
 }
 
 int main(int argc, char **argv) {
-    if (argc != 8 || prctl(PR_SET_PDEATHSIG, SIGTERM) ||
+    if (argc != 9 || prctl(PR_SET_PDEATHSIG, SIGTERM) ||
         getppid() != atoi(argv[1])) return NO_MATCH;
     int testing = !strcmp(argv[7], "test");
     if (!testing && strcmp(argv[7], "armed")) return NO_MATCH;
-    ps_config_t *config = ps_config_init(NULL);
-    if (!config) return BAD_MODEL;
-    ps_config_set_str(config, "loglevel", "ERROR");
-    ps_config_set_str(config, "hmm", argv[3]);
-    ps_config_set_str(config, "dict", argv[4]);
-    ps_config_set_str(config, "keyphrase", "trigger");
-    ps_config_set_float(config, "kws_threshold", strtod(argv[6], NULL));
-    ps_config_set_int(config, "samprate", RATE);
-    ps_decoder_t *decoder = ps_init(config);
-    ps_config_free(config);
-    // Leave room for short gaps in a quiet or noise-suppressed greeting.
-    ps_endpointer_t *ep = ps_endpointer_init(0.30, 0.78, 0, RATE, 0);
-    if (!decoder || !ep || ps_add_jsgf_string(decoder, "check", argv[5]) < 0)
-        return BAD_MODEL;
 
+    struct detector d = {.phrase = argv[4], .grammar = argv[5], .alternative = argv[8]};
+    if (!strcmp(argv[6], "low")) {
+        d.word_min = 0.65;
+        d.phrase_min = 0.82;
+    } else if (!strcmp(argv[6], "medium")) {
+        d.word_min = 0.45;
+        d.phrase_min = 0.70;
+    } else if (!strcmp(argv[6], "high")) {
+        d.word_min = 0.40;
+        d.phrase_min = 0.55;
+    } else return NO_MATCH;
+
+    vosk_set_log_level(-1);
+    d.model = vosk_model_new(argv[3]);
+    if (!d.model) return BAD_MODEL;
+    // Vosk silently drops words outside its vocabulary when building a
+    // grammar. Refuse the whole phrase before opening the microphone.
+    char *copy = strdup(d.phrase);
+    if (!copy) return BAD_MODEL;
+    for (char *word = strtok(copy, " "); word; word = strtok(NULL, " "))
+        if (vosk_model_find_word(d.model, word) < 0) return UNKNOWN_PHRASE;
+    free(copy);
+    VadInst *vad = WebRtcVad_Create();
+    if (!vad || WebRtcVad_Init(vad)) return BAD_MODEL;
     pa_simple *mic = NULL;
     if (!strcmp(argv[2], "mic")) {
         const pa_sample_spec spec = {PA_SAMPLE_S16LE, RATE, 1};
@@ -140,10 +183,10 @@ int main(int argc, char **argv) {
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
     puts("listening");
-    int code = listen_for(decoder, ep, mic, testing);
+    int code = listen_for(&d, vad, mic, testing);
     if (mic) pa_simple_free(mic);
-    ps_endpointer_free(ep);
-    ps_free(decoder);
+    WebRtcVad_Free(vad);
+    vosk_model_free(d.model);
     if (!code) puts(testing ? "heard" : "match");
     return code;
 }

@@ -1,23 +1,98 @@
 """Offline keyword tests. None of these commands can open a microphone."""
 
 from array import array
+import ctypes
+import hashlib
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+import io
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import wave
+import zipfile
 
 LISTEN = Path(__file__).resolve().parents[1] / "wake/listen"
+loader = SourceFileLoader("listen", str(LISTEN))
+listener = module_from_spec(spec_from_loader("listen", loader))
+loader.exec_module(listener)
+
+
+class Setup(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.cache = Path(temp.name)
+        self.enterContext(patch.object(listener, "CACHE", self.cache))
+        self.connection = self.enterContext(patch.object(listener.http.client, "HTTPSConnection"))
+        self.model = self.cache / listener.MODEL
+
+    def test_missing_package_never_builds_or_downloads(self):
+        with patch.object(ctypes, "CDLL", side_effect=OSError), patch.object(listener, "build") as build:
+            for args in [["--stdin", "high", "Okay Skydive"], ["--prepare"]]:
+                with patch.object(listener.sys, "argv", [str(LISTEN), *args]):
+                    self.assertEqual(listener.main(), 20)
+            build.assert_not_called()
+        self.connection.assert_not_called()
+
+    def test_missing_model_never_downloads_from_listener(self):
+        with (patch.object(ctypes, "CDLL"), patch.object(listener, "build"),
+              patch.object(listener.sys, "argv", [str(LISTEN), "--stdin", "low", "Hey Skydive"])):
+            self.assertEqual(listener.main(), 24)
+        self.connection.assert_not_called()
+
+    def respond(self, data):
+        response = io.BytesIO(data)
+        response.status = 200
+        self.connection.return_value.getresponse.return_value = response
+
+    def test_verified_download_reuse_and_repair(self):
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w") as archive:
+            archive.writestr(f"{listener.MODEL}/am/test", b"model")
+        data = payload.getvalue()
+        with patch.multiple(listener, SIZE=len(data), ARCHIVE_HASH=hashlib.sha256(data).hexdigest(),
+                            MODEL_HASH=hashlib.sha256(b"am/test\0model").hexdigest()):
+            self.respond(data)
+            listener.prepare()
+            self.assertTrue(listener.valid_model(self.model))
+            listener.prepare()
+            self.connection.assert_called_once()
+            (self.model / "am/test").write_bytes(b"bad")
+            self.respond(data)
+            listener.prepare()
+            self.assertEqual(self.connection.call_count, 2)
+            self.assertEqual((self.model / "am/test").read_bytes(), b"model")
+
+    def test_invalid_download_never_extracts_or_leaves_partial_files(self):
+        with patch.object(listener, "SIZE", 5), patch.object(zipfile, "ZipFile") as extract:
+            for data in [b"oversized", b"bad", b"wrong"]:
+                self.respond(data)
+                with self.assertRaises(OSError):
+                    listener.prepare()
+                self.assertEqual(list(self.cache.iterdir()), [self.cache / "model.lock"])
+            extract.assert_not_called()
 
 
 class Wake(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cache = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cache.cleanup)
+        cls.cache = Path(cache.name)
+        cls.model = listener.CACHE / listener.MODEL
+        if listener.valid_model(cls.model):
+            shutil.copytree(cls.model, cls.cache / listener.CACHE.name / listener.MODEL)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.cwd = Path(temp.name)
-        self.env = dict(os.environ, XDG_CACHE_HOME=temp.name, PULSE_SERVER=f"unix:{temp.name}/invalid")
+        self.env = dict(os.environ, XDG_CACHE_HOME=str(self.cache), PULSE_SERVER=f"unix:{temp.name}/invalid")
 
     def listen(self, phrase, pcm=b"", level="low", *, testing=False):
         return subprocess.run(
@@ -33,17 +108,15 @@ class Wake(unittest.TestCase):
         self.assertNotEqual(self.listen("hello world", level="extreme").returncode, 0)
         self.assertFalse((self.cwd / "PWNED").exists())
 
-    def test_missing_package_reports_error_without_capture(self):
-        self.env.update(PKG_CONFIG_LIBDIR=str(self.cwd), PKG_CONFIG_PATH="")
-        result = self.listen("Hey Skydive")
-        self.assertEqual(result.returncode, 20)
-        self.assertFalse(result.stdout)
-
     def speak(self, words, voice="kal16", attenuate=1):
         if not shutil.which("flite") or not shutil.which("pkg-config"):
             self.skipTest("Requires flite and pkgconf")
-        if subprocess.call(["pkg-config", "--exists", "pocketsphinx", "libpulse-simple"]):
-            self.skipTest("Requires pocketsphinx and libpulse")
+        try:
+            ctypes.CDLL("libvosk.so")
+        except OSError:
+            self.skipTest("Requires optional vosk-api")
+        if not (self.cache / listener.CACHE.name / listener.MODEL).is_dir():
+            self.skipTest("Requires cached Vosk model. Run wake/listen --prepare once.")
 
         path = self.cwd / "voice.wav"
         subprocess.run(["flite", "-voice", voice, "-t", words, "-o", path], check=True)
@@ -120,3 +193,15 @@ class Wake(unittest.TestCase):
         self.assertEqual(set(muted.stdout.splitlines()), {b"listening", b"level 0"})
         result = self.listen("Hello Computer", samples, "medium")
         self.assertEqual(result.stdout.splitlines(), [b"listening", b"match"])
+
+    def test_first_install_default_and_similar_speech(self):
+        wrong = b"".join(self.speak(text) for text in [
+            "Okay, scuba dive.", "Okay, sky guide.", "Okay, skate dive.", "Okay sky day.",
+            "Okay, ski dive.", "Okay Skype Dave.",
+        ])
+        self.assertEqual(self.listen("Okay Skydive", wrong, "high").returncode, 1)
+        sample = self.speak("Okay Skydive")
+        for phrase in ["Okay Skydive", "OK Sky Dive"]:
+            self.assertEqual(self.listen(phrase, sample, "medium").stdout.splitlines(),
+                             [b"listening", b"match"])
+        self.assertEqual(self.listen("Hey Sky", self.speak("Hey Sky"), "high").returncode, 0)
