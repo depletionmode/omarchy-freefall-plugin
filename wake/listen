@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Prepare PocketSphinx on demand. Only the native listener stays in memory."""
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import tempfile
+
+# A higher probability ratio rejects more near misses. Do not use the very
+# permissive PocketSphinx default (1e-30) for a desktop control trigger.
+LEVELS = {"low": "1e-5", "medium": "1e-11", "high": "1e-18"}
+MISSING, INVALID, BUILD_ERROR = 20, 21, 22
+
+
+def pkg(*args):
+    return subprocess.check_output(["pkg-config", *args], text=True).strip()
+
+
+def dictionary(model, phrase):
+    words = set(phrase.split())
+    found = set()
+    lines = []
+    with (model / "cmudict-en-us.dict").open("rb") as source:
+        for line in source:
+            word = line.partition(b" ")[0].partition(b"(")[0].decode("ascii", "ignore")
+            if word in words:
+                lines.append(line)
+                found.add(word)
+    if found != words:
+        raise SystemExit(INVALID)
+    # Give the decoder just the words it needs, without storing the phrase
+    # in a file or loading the general-purpose language model.
+    fd = os.memfd_create("freefall-dict", 0)
+    os.write(fd, b"".join(lines))
+    os.lseek(fd, 0, os.SEEK_SET)
+    return fd
+
+
+def build():
+    source = Path(__file__).resolve().with_name("listener.c")
+    cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache")
+    cache = cache / "omarchy-freefall-plugin"
+    cache.mkdir(parents=True, exist_ok=True)
+    packages = ("pocketsphinx", "libpulse-simple")
+    flags = pkg("--cflags", "--libs", *packages)
+    key = hashlib.sha256(source.read_bytes() + (flags + pkg("--modversion", *packages)).encode())
+    target = cache / ("listener-" + key.hexdigest()[:16])
+    if not os.access(target, os.X_OK):
+        with tempfile.TemporaryDirectory(dir=cache) as staging:
+            output = Path(staging) / "listener"
+            subprocess.run(
+                ["cc", "-O2", "-std=gnu11", str(source), "-o", str(output), *shlex.split(flags)],
+                check=True,
+            )
+            output.replace(target)
+    return target
+
+
+def main():
+    parent = os.getppid()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stdin", action="store_true", help="Offline test with 16 kHz mono signed 16-bit PCM")
+    parser.add_argument("level", choices=LEVELS)
+    parser.add_argument("phrase")
+    options = parser.parse_args()
+    phrase = " ".join(options.phrase.lower().split())
+    if len(phrase) > 64 or not re.fullmatch(r"[a-z]+(?:'[a-z]+)?(?: [a-z]+(?:'[a-z]+)?){1,5}", phrase):
+        raise SystemExit(INVALID)
+    try:
+        pkg("--atleast-version=5.0", "pocketsphinx")
+        model = Path(pkg("--variable=modeldir", "pocketsphinx")) / "en-us"
+        if not (model / "en-us/mdef").is_file():
+            raise SystemExit(MISSING)
+        fd = dictionary(model, phrase)
+    except (OSError, subprocess.CalledProcessError):
+        raise SystemExit(MISSING)
+    try:
+        exe = build()
+        os.execv(exe, [str(exe), str(parent), "stdin" if options.stdin else "mic",
+                       str(model / "en-us"), f"/proc/self/fd/{fd}", phrase, LEVELS[options.level]])
+    except (OSError, subprocess.CalledProcessError):
+        raise SystemExit(BUILD_ERROR)
+
+
+if __name__ == "__main__":
+    main()

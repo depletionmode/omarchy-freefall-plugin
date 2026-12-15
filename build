@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+root=$PWD
+upstream=https://github.com/colonelpanic8/freefall.git
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-freefall-plugin"
+out="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-freefall-plugin"
+mkdir -p "$out/bin" "$cache"
+exec 9>"$cache/build.lock"
+flock 9
+cd "$cache"
+if [[ ! -d upstream.git ]]; then
+  git init -q --bare upstream.git
+fi
+revision=$(<"$root/FREEFALL_REVISION")
+[[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid Freefall pin" >&2; exit 1; }
+# The renderer patch and Freefall revision are released and tested together.
+if ! git --git-dir=upstream.git cat-file -e "$revision^{commit}" 2>/dev/null; then
+  git --git-dir=upstream.git fetch --depth=1 --no-tags "$upstream" "$revision"
+fi
+echo "Freefall upstream revision: $revision"
+if [[ -f $out/revision && $(<"$out/revision") == "$revision" &&
+      -x $out/bin/freefall && -x $out/bin/freefall-rtc && -x $out/bin/freefall-wayland ]] &&
+   (cd "$root" && sha256sum --check --status "$out/sources.sha256"); then
+  echo "The plugin already uses the pinned Freefall revision."
+  exit 0
+fi
+work=$(mktemp -d "$cache/src.XXXXXXXX")
+trap 'rm -r "$work"' EXIT
+git --git-dir=upstream.git archive "$revision" | tar -x -C "$work"
+cd "$work"
+if ! patch --batch --forward --fuzz=0 -p1 < "$root/omarchy.patch"; then
+  echo "The plugin patch needs updating for Freefall $revision. Existing binaries were preserved." >&2
+  exit 1
+fi
+cp "$root/renderer/omarchy.rs" src/
+bash scripts/prepare-deps.sh
+export CARGO_TARGET_DIR="$cache/target"
+cargo build --release --locked --bins -j "${JOBS:-8}"
+# Several upstream tests create and execute temporary tools. Serialize those
+# tests to avoid a concurrent fork keeping a newly written executable busy.
+cargo test --release --locked -j "${JOBS:-8}" -- --test-threads=1
+for tool in freefall freefall-rtc freefall-wayland; do
+  install -m755 "$CARGO_TARGET_DIR/release/$tool" "$out/bin/.$tool.new"
+  mv "$out/bin/.$tool.new" "$out/bin/$tool"
+done
+cd "$root"
+sha256sum build FREEFALL_REVISION omarchy.patch renderer/omarchy.rs > "$out/.sources.new"
+mv "$out/.sources.new" "$out/sources.sha256"
+printf '%s\n' "$revision" > "$out/.revision.new"
+mv "$out/.revision.new" "$out/revision"

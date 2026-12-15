@@ -1,0 +1,69 @@
+import QtQuick
+import Quickshell
+
+ShellRoot {
+    id: root
+    property int step: 0
+    property int ticks: 0
+    Service { id: svc }
+    QtObject {
+        id: view
+        property bool opened: true
+        property bool triggerEnabled: false
+        property string wakePhrase: "Hey Skydive"
+        property string sensitivity: "low"
+        property QtObject bar: QtObject { property bool sessionLocked: false }
+        function close() { opened = false }
+    }
+    Component.onCompleted: svc.attach(view)
+    Timer {
+        interval: 25; repeat: true; running: true
+        onTriggered: {
+            root.ticks++
+            if (root.ticks > 500 || svc.failure) {
+                console.log("Failure", root.step, svc.phase, svc.triggerState, svc.failure)
+                Qt.quit()
+                return
+            }
+            switch (root.step) {
+            case 0: // Off at launch. A hit with the panel open stays local.
+                if (svc.triggerState !== "off" || svc.phase !== "idle") return
+                view.triggerEnabled = true
+                break
+            case 1:
+                if (svc.triggerState !== "heard" || svc.phase !== "idle") return
+                view.opened = false
+                break
+            case 2: // A hit with the panel closed starts Control once.
+                if (!svc.live || svc.triggerState !== "off") return
+                svc.stop()
+                break
+            case 3: // The listener resumes, then a lock cancels an in-flight hit.
+                if (svc.phase !== "idle" || svc.triggerState !== "listening") return
+                view.bar.sessionLocked = true
+                break
+            case 4:
+                if (svc.triggerState !== "off" || !svc.locked) return
+                view.wakePhrase = "Hello Computer"
+                view.sensitivity = "medium"
+                view.bar.sessionLocked = false
+                break
+            case 5: // Manual start waits until the local mic has been released.
+                if (svc.triggerState !== "listening") return
+                svc.start()
+                break
+            case 6:
+                if (!svc.live || svc.triggerState !== "off") return
+                view.triggerEnabled = false
+                svc.stop()
+                break
+            case 7:
+                if (svc.phase !== "idle" || svc.triggerState !== "off") return
+                console.log("LIFECYCLE_OK")
+                Qt.quit()
+                return
+            }
+            root.step++
+        }
+    }
+}

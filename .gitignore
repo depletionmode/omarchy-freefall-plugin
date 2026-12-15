@@ -1,0 +1,9 @@
+/.*
+!/.gitignore
+/bin/
+/freefall/
+*.log
+*.png
+__pycache__/
+
+/check-release

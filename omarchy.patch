@@ -1,0 +1,664 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 29102fe..1f22c43 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -569,6 +569,29 @@ version = "1.12.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
+
++[[package]]
++name = "cairo-rs"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "62bf7f026ae17fe688938438ec1da2b69f69832f1428a17258f6ee9a7f6e1815"
++dependencies = [
++ "bitflags 2.13.2",
++ "cairo-sys-rs",
++ "glib",
++ "libc",
++]
++
++[[package]]
++name = "cairo-sys-rs"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ee548131103ad8f698c6725669647b9c757b3b66992dd6a026037596417bee21"
++dependencies = [
++ "glib-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "calloop"
+ version = "0.13.0"
+@@ -1813,6 +1836,7 @@ dependencies = [
+  "ashpd",
+  "axum",
+  "bytes",
++ "cairo-rs",
+  "clap",
+  "cosmic-text",
+  "cpal",
+@@ -1824,6 +1848,7 @@ dependencies = [
+  "jpeg-decoder",
+  "openh264",
+  "opus",
++ "pangocairo",
+  "pipewire",
+  "reis",
+  "reqwest",
+@@ -2027,6 +2052,36 @@ dependencies = [
+  "polyval",
+ ]
+
++[[package]]
++name = "gio"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "536990682bab3b8bf68a78d298ccae69702a114290b096edf2bec6eb2e4013b3"
++dependencies = [
++ "futures-channel",
++ "futures-core",
++ "futures-io",
++ "futures-util",
++ "gio-sys",
++ "glib",
++ "libc",
++ "pin-project-lite",
++ "smallvec",
++]
++
++[[package]]
++name = "gio-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b9c253490f9a475047f109bf6ccb68c407e9d186b7bfab01849188f4e669e669"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++ "windows-sys 0.61.2",
++]
++
+ [[package]]
+ name = "gl"
+ version = "0.14.0"
+@@ -2047,6 +2102,48 @@ dependencies = [
+  "xml-rs",
+ ]
+
++[[package]]
++name = "glib"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c9c4cbf1972a07741ae5ce9b23a582a90efc69745fc713f8b037b8d962f604da"
++dependencies = [
++ "bitflags 2.13.2",
++ "futures-channel",
++ "futures-core",
++ "futures-executor",
++ "futures-task",
++ "futures-util",
++ "glib-macros",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "memchr",
++ "smallvec",
++]
++
++[[package]]
++name = "glib-macros"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d4014e54e2049108c93cf278b64e89f490849402e09b455a25dfa2098cc35093"
++dependencies = [
++ "heck",
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++]
++
++[[package]]
++name = "glib-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8b01e8b94529c2698b98f765b887f1e001b76195c1e25d1139aa9336019e745d"
++dependencies = [
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "glifo"
+ version = "0.5.0"
+@@ -2147,6 +2244,17 @@ dependencies = [
+  "gl_generator",
+ ]
+
++[[package]]
++name = "gobject-sys"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "07595c9ba696bd9819cb6a8df39f08078f3dd679508fe052dd558492c2053834"
++dependencies = [
++ "glib-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "group"
+ version = "0.14.0"
+@@ -2753,7 +2861,7 @@ dependencies = [
+  "libspa-sys",
+  "nom 8.0.0",
+  "rustix 1.1.6",
+- "system-deps",
++ "system-deps 7.0.8",
+ ]
+
+ [[package]]
+@@ -2764,7 +2872,7 @@ checksum = "3b6e17bdaf63ed0d5e4144022624032b41fd9733112e8c74ac26fc9bf1291924"
+ dependencies = [
+  "bindgen",
+  "cc",
+- "system-deps",
++ "system-deps 7.0.8",
+ ]
+
+ [[package]]
+@@ -3642,6 +3750,54 @@ dependencies = [
+  "sha2 0.11.3",
+ ]
+
++[[package]]
++name = "pango"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0b2022dbbd82e1c42bd950a6f1df9b98c796e725dce5ec275e03cbf9772e4efa"
++dependencies = [
++ "gio",
++ "glib",
++ "pango-sys",
++]
++
++[[package]]
++name = "pango-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "dd6be7bdb6cde4c49703315c1818a14382ce500dce57179a8d05f1c5efe4955f"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
++[[package]]
++name = "pangocairo"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bd199a0fef965b3ebda91a929a1ab5e7729538882c68e8de38e1904d2e094757"
++dependencies = [
++ "cairo-rs",
++ "glib",
++ "pango",
++ "pangocairo-sys",
++]
++
++[[package]]
++name = "pangocairo-sys"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a649a616d67ae68539bc85f00fb45d36fba742ed20fc20e6712a15d8ee52bd3f"
++dependencies = [
++ "cairo-sys-rs",
++ "glib-sys",
++ "libc",
++ "pango-sys",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "parking_lot"
+ version = "0.12.5"
+@@ -3762,7 +3918,7 @@ checksum = "9ce653f53e63e5b93853218092ee9a8906a5d082c92f3f1db26316955dd63ce0"
+ dependencies = [
+  "bindgen",
+  "libspa-sys",
+- "system-deps",
++ "system-deps 7.0.8",
+ ]
+
+ [[package]]
+@@ -5042,6 +5198,19 @@ dependencies = [
+  "version-compare",
+ ]
+
++[[package]]
++name = "system-deps"
++version = "9.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "db551ad38aac61d5e0343e0eeeb0163be3115c4e23b6a025959570ee0c03c67d"
++dependencies = [
++ "cfg-expr",
++ "heck",
++ "pkg-config",
++ "toml",
++ "version-compare",
++]
++
+ [[package]]
+ name = "target-lexicon"
+ version = "0.13.5"
+diff --git a/Cargo.toml b/Cargo.toml
+index a805154..d5dc9a2 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -38,6 +38,8 @@ rustix = { version = "1", features = ["process"] }
+ [target.'cfg(target_os = "linux")'.dependencies]
+ ashpd = { version = "0.14", default-features = false, features = ["async-io", "pipewire", "remote_desktop", "screencast"] }
+ eframe = { version = "0.38", default-features = false, features = ["wayland", "x11"] }
++cairo-rs = "0.22"
++pangocairo = "0.22"
+ pipewire = "0.10"
+ reis = { version = "0.7", features = ["tokio"] }
+ wayland-client = "0.31"
+diff --git a/src/backend/capture.rs b/src/backend/capture.rs
+index 68d6fe0..5322905 100644
+--- a/src/backend/capture.rs
++++ b/src/backend/capture.rs
+@@ -378,6 +378,34 @@ impl Monitor {
+         }
+     }
+
++    pub async fn caption_center(&self) -> f64 {
++        let fallback = self.screen.width as f64 / 2.;
++        if self.compositor != Compositor::Hyprland {
++            return fallback;
++        }
++        let Ok(Ok(data)) = tokio::time::timeout(
++            Duration::from_millis(120),
++            run("hyprctl", &["activewindow", "-j"]),
++        )
++        .await
++        else {
++            return fallback;
++        };
++        let Ok(win) = serde_json::from_str::<Value>(&data) else {
++            return fallback;
++        };
++        let (Some(x), Some(w)) = (win["at"][0].as_f64(), win["size"][0].as_f64()) else {
++            return fallback;
++        };
++        let width = self.dimensions.read().unwrap().0 as f64;
++        let left = x - self.offset.0 as f64;
++        let right = (left + w).min(width);
++        if right <= left.max(0.) {
++            return fallback;
++        }
++        (left.max(0.) + right) * fallback / width
++    }
++
+     pub fn position(&self, cursor: Cursor) -> (i32, i32) {
+         let (x, y) = cursor.scale(self.screen, *self.dimensions.read().unwrap());
+         (
+diff --git a/src/backend/linux.rs b/src/backend/linux.rs
+index 779ff5d..f541459 100644
+--- a/src/backend/linux.rs
++++ b/src/backend/linux.rs
+@@ -730,6 +730,15 @@ impl Linux {
+             self.dms = true;
+             return self.wait_for_launcher(false).await;
+         }
++        if self.hyprland()
++            && executable("omarchy-shell").is_some()
++            && run("omarchy-shell", &["omarchy.dock", "apps"])
++                .await
++                .is_ok()
++        {
++            sleep(Duration::from_millis(300)).await;
++            return Ok(());
++        }
+         let candidates: &[(&str, &[&str])] = if self.x11() {
+             &[
+                 ("rofi", &["-show", "drun"]),
+diff --git a/src/backend/mod.rs b/src/backend/mod.rs
+index 1fc9088..02e43ef 100644
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -194,6 +194,16 @@ impl Backend {
+     pub async fn execute(&mut self, cmd: &Value) -> Result<()> {
+         let kind = cmd["type"].as_str().context("Missing command type")?;
+         if is_drawing(kind) {
++            let mut positioned;
++            let cmd = if (cmd["tool"] == "text1" || kind.ends_with("text1"))
++                && let Capture::Linux(monitor) = &self.capture
++            {
++                positioned = cmd.clone();
++                positioned["_center"] = serde_json::json!(monitor.caption_center().await);
++                &positioned
++            } else {
++                cmd
++            };
+             self.renderer
+                 .as_ref()
+                 .context("Overlay unavailable")?
+diff --git a/src/ink.rs b/src/ink.rs
+index e2c309e..0e293a5 100644
+--- a/src/ink.rs
++++ b/src/ink.rs
+@@ -16,6 +16,10 @@ use tiny_skia::{
+     PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform,
+ };
+
++#[cfg(target_os = "linux")]
++#[path = "omarchy.rs"]
++pub(crate) mod omarchy;
++
+ type Point = (f64, f64);
+
+ struct TextEngine {
+@@ -352,6 +356,7 @@ pub enum Tone {
+ pub struct Ink {
+     width: i32,
+     height: i32,
++    raster: (u32, u32),
+     surface: Option<Pixmap>,
+     positions: HashMap<String, Point>,
+     shapes: Vec<Value>,
+@@ -394,6 +399,7 @@ impl Ink {
+         Self {
+             width: width as i32,
+             height: height as i32,
++            raster: (width, height),
+             surface: None,
+             positions: HashMap::new(),
+             shapes: vec![],
+@@ -461,7 +467,7 @@ impl Ink {
+         let color = Color::parse(cmd["color"].as_str().unwrap_or("primary"));
+         if self.surface.is_none() {
+             self.surface = Some(
+-                Pixmap::new(self.width as u32, self.height as u32)
++                Pixmap::new(self.raster.0, self.raster.1)
+                     .context("Failed to allocate ink surface")?,
+             );
+         }
+@@ -483,7 +489,11 @@ impl Ink {
+             if tool == "eraser" {
+                 paint.blend_mode = BlendMode::Clear;
+             }
+-            stroke_path(surface, &path, size as f32, &paint, Transform::identity());
++            let transform = Transform::from_scale(
++                self.raster.0 as f32 / self.width as f32,
++                self.raster.1 as f32 / self.height as f32,
++            );
++            stroke_path(surface, &path, size as f32, &paint, transform);
+         }
+         self.positions
+             .insert(tool.to_owned(), *path.last().unwrap());
+@@ -503,7 +513,11 @@ impl Ink {
+                 blend_mode: BlendMode::SourceOver,
+                 quality: FilterQuality::Bilinear,
+             };
+-            pixmap.draw_pixmap(0, 0, ink.as_ref(), &paint, scale, None);
++            let raster_scale = Transform::from_scale(
++                width as f32 / ink.width() as f32,
++                height as f32 / ink.height() as f32,
++            );
++            pixmap.draw_pixmap(0, 0, ink.as_ref(), &paint, raster_scale, None);
+         }
+         if let Some((text, tone)) = &self.status {
+             let mut block = TextBlock::new(text, 20.0, width - 64)?;
+diff --git a/src/main.rs b/src/main.rs
+index 9758dc0..b3572b6 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -9,6 +9,18 @@ use freefall::{
+ use std::process::ExitCode;
+
+ async fn run_async(opts: Options) -> Result<()> {
++    if opts.preview {
++        anyhow::ensure!(
++            opts.mode == freefall::options::Mode::Linux,
++            "Use --mode linux for preview"
++        );
++        let mut backend = Backend::open(&opts).await?;
++        backend.execute(&serde_json::json!({"type":"computer.ink","tool":"text1","points":[[0,0]],"size":26,"color":"cyan","text":"Select the parachute to open Freefall."})).await?;
++        println!("[PREVIEW]");
++        tokio::time::sleep(std::time::Duration::from_secs(6)).await;
++        backend.reset().await;
++        return Ok(());
++    }
+     if opts.login {
+         return auth::login().await;
+     }
+diff --git a/src/options.rs b/src/options.rs
+index d86f56e..f0eca1b 100644
+--- a/src/options.rs
++++ b/src/options.rs
+@@ -57,6 +57,9 @@ pub struct Options {
+     /// Check local tools, display session, and account access without starting a session.
+     #[arg(long, visible_alias = "doctor")]
+     pub probe: bool,
++    /// Show sample Wayland ink without opening an account or capturing a frame.
++    #[arg(long)]
++    pub preview: bool,
+     /// Sign in with Codex and verify credentials without starting a session.
+     #[arg(long, conflicts_with_all = ["probe", "demo", "bar", "install_gnome_extension"])]
+     pub login: bool,
+@@ -167,7 +170,7 @@ impl Options {
+     }
+
+     pub fn load_session_config(&mut self) -> Result<()> {
+-        if self.login || self.probe || self.demo || self.install_gnome_extension {
++        if self.login || self.probe || self.demo || self.install_gnome_extension || self.preview {
+             return Ok(());
+         }
+         let default = default_config_dir().map(|dir| dir.join("freefall").join("session.json"));
+diff --git a/src/overlay.rs b/src/overlay.rs
+index bd3500d..5548b52 100644
+--- a/src/overlay.rs
++++ b/src/overlay.rs
+@@ -29,8 +29,7 @@ mod linux {
+     };
+
+     use anyhow::{Context as _, Result, anyhow, ensure};
+-    use tiny_skia::Pixmap;
+-    use tokio::{io::unix::AsyncFd, sync::mpsc};
++    use tokio::{io::unix::AsyncFd, sync::mpsc, time::Instant};
+     use wayland_client::{
+         Connection, Dispatch, EventQueue, QueueHandle,
+         backend::WaylandError,
+@@ -66,11 +65,7 @@ mod linux {
+     };
+
+     use super::OutputTarget;
+-    use crate::{
+-        ink::{Ink, pixmap_to_bgra},
+-        protocol::Screen,
+-        renderer::Request,
+-    };
++    use crate::{ink::omarchy::WaylandInk, protocol::Screen, renderer::Request};
+
+     #[derive(Clone, Debug)]
+     struct OutputInfo {
+@@ -272,7 +267,8 @@ mod linux {
+         viewport: Option<WpViewport>,
+         fractional: Option<WpFractionalScaleV1>,
+         shm: WlShm,
+-        ink: Ink,
++        ink: WaylandInk,
++        next_frame: Option<Instant>,
+     }
+
+     pub fn layer_shell_version() -> Result<u32> {
+@@ -372,6 +368,8 @@ mod linux {
+             while !state.resized && !state.closed {
+                 queue.blocking_dispatch(&mut state)?;
+             }
++            let density = f64::from(state.scale_120) / 120.0;
++            let ink = WaylandInk::new(screen, state.dimensions, density);
+             let mut overlay = Self {
+                 conn,
+                 queue,
+@@ -381,7 +379,8 @@ mod linux {
+                 viewport,
+                 fractional,
+                 shm,
+-                ink: Ink::new(screen.width, screen.height),
++                ink,
++                next_frame: None,
+             };
+             overlay.redraw()?;
+             overlay.queue.roundtrip(&mut overlay.state)?;
+@@ -408,11 +407,11 @@ mod linux {
+                 "Invalid scaled overlay dimensions"
+             );
+             let (w, h) = (buf_w as i32, buf_h as i32);
+-            let mut pixmap =
+-                Pixmap::new(buf_w, buf_h).context("Failed to allocate overlay buffer")?;
+-            self.ink.paint(&mut pixmap, w, h)?;
+-            let data = pixmap_to_bgra(&pixmap);
+-            let stride = w * 4;
++            // Use Freefall's own fractional-scale buffer and frame deadlines.
++            self.next_frame = self.ink.delay().map(|delay| Instant::now() + delay);
++            let image = self.ink.frame((logical_w, logical_h), (w, h))?;
++            let stride = image.stride();
++            let data = image.take_data()?;
+             let mut file = match env::var_os("XDG_RUNTIME_DIR") {
+                 Some(dir) => tempfile::tempfile_in(dir)?,
+                 None => tempfile::tempfile()?,
+@@ -447,15 +446,24 @@ mod linux {
+                 let Some(read) = self.queue.prepare_read() else {
+                     continue;
+                 };
++                let deadline = self.next_frame;
+                 tokio::select! {
+                     ready = socket.readable() => {
+                         let mut ready = ready?;
+                         match read.read() {
++                            // The libwayland backend can report a drained socket as
++                            // zero events instead of WouldBlock. Both must re-arm Tokio.
++                            Ok(0) => ready.clear_ready(),
+                             Ok(_) => {}
+                             Err(WaylandError::Io(e)) if e.kind()==ErrorKind::WouldBlock => ready.clear_ready(),
+                             Err(e) => return Err(e.into()),
+                         }
+                     }
++                    _ = tokio::time::sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
++                        drop(read);
++                        self.ink.tick();
++                        self.redraw()?;
++                    }
+                     request = requests.recv() => {
+                         drop(read);
+                         match request {
+@@ -465,8 +473,7 @@ mod linux {
+                                 let _ = reply.send(result);
+                             }
+                             Some(Request::Status(text,tone,reply)) => {
+-                                self.ink.set_status(text,tone);
+-                                let _ = reply.send(self.redraw());
++                                let _ = reply.send(self.ink.caption(&text, tone).and_then(|_| self.redraw()));
+                             }
+                             Some(Request::Reset(reply)) => {
+                                 self.ink.reset();
+diff --git a/src/protocol.rs b/src/protocol.rs
+index 02f5b5f..31dc846 100644
+--- a/src/protocol.rs
++++ b/src/protocol.rs
+@@ -76,7 +76,10 @@ impl Screen {
+         });
+         if self.ink {
+             computer["drawing"] = json!({"supported":["ink","annotations.clear"]});
+-            context.push_str(" Enabled drawing tools: pen, pen2, pen3, pen4, pen5, pen6, pen7, text1, eraser. Use pen for outlines and boxes, and text1 for visible labels. Answer spoken or typed questions on screen with a brief, readable text1 ink reply. Leave room for the reply and keep it visible until the next request.");
++            context.push_str(" Enabled drawing tools: pen, pen2, pen3, pen4, pen5, pen6, pen7, text1, eraser. Use pen for outlines and boxes, and text1 for visible labels. Answer spoken or typed questions on screen with a brief, readable text1 ink reply. Leave room for the reply.");
++            if opts.mode == Mode::Linux {
++                context.push_str(" For general answers use a single text1 label at 0,0. It will be centered just below the top bar and fade automatically. For subject-specific answers place text near the subject in clear space at y > 20, avoiding controls and important content. Leave a margin for a soft white halo. If the top is busy, choose clear space elsewhere. Use one concise label per answer, with arrows and boxes where useful.");
++            }
+             if opts.has_local_actions() {
+                 opts.actions.describe(&mut context);
+             } else {
+diff --git a/src/session.rs b/src/session.rs
+index 81ff880..23d5558 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -276,6 +276,12 @@ impl Session<'_> {
+                         tone: Tone::Info,
+                     });
+                 }
++                // The interactive Linux overlay shows only actionable outcomes.
++                // Keep existing captions intact while Skydive performs its check.
++                "computer.safety.started" | "computer.safety.finished"
++                    if self.opts.mode == crate::options::Mode::Linux
++                        && self.opts.interactive
++                        && event["outcome"] != "blocked" => {}
+                 "computer.safety.started" => {
+                     backend.status("Safety check…", Tone::Warning).await;
+                     self.notify(SessionEvent::Status {
+@@ -284,8 +290,14 @@ impl Session<'_> {
+                     });
+                 }
+                 "computer.safety.finished" if event["outcome"] == "blocked" => {
+-                    let why = event["explanation"].as_str().unwrap_or("Action blocked");
+-                    let text = format!("Blocked: {why}");
++                    let text = event["explanation"]
++                        .as_str()
++                        .map(str::trim)
++                        .filter(|why| !why.is_empty())
++                        .map_or_else(
++                            || "Action blocked".to_owned(),
++                            |why| format!("Blocked — {why}"),
++                        );
+                     backend.status(&text, Tone::Error).await;
+                     self.notify(SessionEvent::Status {
+                         text,
+@@ -522,6 +534,44 @@ mod tests {
+         Ok(())
+     }
+
++    #[tokio::test]
++    async fn interactive_linux_only_shows_blocked_safety_results() -> Result<()> {
++        let opts = Options::parse_from(["freefall", "--mode", "linux", "--interactive"]);
++        let trace = Trace::default();
++        let mut backend = Backend::open(&Options::parse_from(["freefall"])).await?;
++        let (session, _, _) = pair(&opts, &trace);
++        let (observer, mut events) = mpsc::unbounded_channel();
++        let session = session.with_observer(observer);
++        let (tx, rx) = mpsc::channel(8);
++        for event in [
++            json!({"type":"computer.label.updated","title":"Looking up the app"}),
++            json!({"type":"computer.safety.started"}),
++            json!({"type":"computer.safety.finished","outcome":"allowed"}),
++            json!({"type":"computer.safety.started"}),
++            json!({"type":"computer.safety.finished","outcome":"blocked","explanation":"  Example reason  "}),
++            json!({"type":"computer.safety.finished","outcome":"blocked"}),
++            json!({"type":"computer.safety.finished","outcome":"blocked","explanation":"  "}),
++        ] {
++            tx.send(event).await?;
++        }
++        drop(tx);
++        session.commands(&mut backend, rx).await?;
++        assert!(
++            matches!(events.try_recv()?, SessionEvent::Status { text, tone: Tone::Info } if text == "Looking up the app")
++        );
++        for expected in [
++            "Blocked — Example reason",
++            "Action blocked",
++            "Action blocked",
++        ] {
++            assert!(
++                matches!(events.try_recv()?, SessionEvent::Status { text, tone: Tone::Error } if text == expected)
++            );
++        }
++        assert!(events.is_empty());
++        Ok(())
++    }
++
+     #[tokio::test]
+     async fn only_unique_ready_commands_receive_ordered_results() -> Result<()> {
+         let opts = Options::parse_from(["freefall"]);

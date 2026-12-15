@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Freefall
+Comment=Use the Omarchy plugin to control your desktop by voice with Freefall
+Exec=omarchy-shell omarchy-freefall-plugin panel
+Icon=chatgpt
+Terminal=false
+Categories=Utility;
+Keywords=OpenAI;Skydive;Voice;

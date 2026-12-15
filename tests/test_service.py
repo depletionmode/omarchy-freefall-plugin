@@ -1,0 +1,67 @@
+"""Run the real Omarchy service offscreen with local, synthetic child processes."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(shutil.which("quickshell"), "Requires Quickshell")
+class Service(unittest.TestCase):
+    def test_wake_lifecycle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            for name in ["Service.qml", "WakeListener.qml"]:
+                shutil.copy(ROOT / name, home)
+            (home / "Desktop.qml").write_text("import QtQuick\nItem { signal toggle() }")
+            (home / "wake").mkdir()
+            for name, script in {
+                "wake/listen": """
+                    echo "$@" >>"$HOME/heard"
+                    test ! -e "$HOME/live" || exit 13
+                    touch "$HOME/listening"
+                    trap 'rm -f "$HOME/listening"' EXIT
+                    trap 'exit 15' TERM
+                    echo listening
+                    sleep 0.25
+                    echo match
+                """,
+                "omarchy-freefall-plugin": """
+                    test ! -e "$HOME/listening" || exit 14
+                    echo "$@" >>"$HOME/starts"
+                    touch "$HOME/live"
+                    trap 'rm -f "$HOME/live"' EXIT
+                    trap 'exit 15' TERM
+                    echo ready
+                    read -r line
+                """,
+            }.items():
+                exe = home / name
+                exe.write_text("#!/bin/bash\n" + script)
+                exe.chmod(0o755)
+            shutil.copy(ROOT / "tests/lifecycle.qml", home / "shell.qml")
+            env = dict(
+                PATH=os.environ["PATH"], HOME=tmp, XDG_RUNTIME_DIR=tmp,
+                QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
+                PULSE_SERVER=f"unix:{tmp}/invalid",
+            )
+            result = subprocess.run(
+                ["quickshell", "-p", tmp, "--no-color"],
+                env=env, cwd=tmp, text=True, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, timeout=20,
+            )
+            self.assertIn("LIFECYCLE_OK", result.stdout, result.stdout[-1800:])
+            self.assertEqual(
+                (home / "starts").read_text().splitlines(),
+                ["--bar", "--bar"],
+            )
+            self.assertEqual(
+                (home / "heard").read_text().splitlines(),
+                ["low Hey Skydive"] * 3 + ["medium Hello Computer"],
+            )
+            self.assertFalse((home / "listening").exists())
+            self.assertFalse((home / "live").exists())

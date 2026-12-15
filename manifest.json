@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy-freefall-plugin",
+  "name": "Freefall",
+  "author": "depletionmode",
+  "version": "1.4.0",
+  "license": "MIT",
+  "description": "An Omarchy plugin that wraps Freefall for desktop voice control and on-screen replies.",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "service": "Service.qml"
+  },
+  "barWidget": {
+    "displayName": "Freefall",
+    "description": "Voice control, a local wake phrase and animated replies",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "centerEnd",
+    "aliases": [
+      "freefall",
+      "skydive",
+      "voice"
+    ]
+  }
+}
