@@ -99,6 +99,20 @@ class Wake(unittest.TestCase):
                 self.assertNotIn(b"match", result.stdout)
                 self.assertNotIn(b"heard", result.stdout)
 
+    def test_ok_skydive_rejects_similar_speech_in_both_modes(self):
+        correct = self.speak("Okay Skydive")
+        for trigger in ("Ok Skydive", "Okay Skydive"):
+            for testing in (True, False):
+                with self.subTest(trigger=trigger, testing=testing):
+                    result = self.listen(trigger, correct, "high", testing=testing)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.splitlines()[-1], b"heard" if testing else b"match")
+                    for words in ("Okay Skype", "Okay Sky", "Hey Skydive"):
+                        wrong = self.listen(trigger, self.speak(words), "high", testing=testing)
+                        self.assertEqual(wrong.returncode, 1, (words, wrong.stderr))
+                        self.assertNotIn(b"match", wrong.stdout)
+                        self.assertNotIn(b"heard", wrong.stdout)
+
     def test_custom_phrase_and_zero_input(self):
         samples = self.speak("Hello Computer")
         muted = self.listen("Hello Computer", bytes(64000), testing=True)

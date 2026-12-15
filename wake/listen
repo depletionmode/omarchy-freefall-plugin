@@ -23,15 +23,16 @@ def pkg(*args):
 def dictionary(model, phrase):
     words = phrase.split()
     alternatives = [words[:-1], words[1:]]
-    if phrase == "hey skydive":
-        # Compare common near misses with the default wake phrase. Only
-        # a winning trigger token can activate a session.
-        alternatives.extend(text.split() for text in (
-            "hey sky", "hey skype", "hey sky high", "hey sky drive",
-            "hey schuyler", "hey skyline", "okay skydive", "hey scotty",
-            "a skydive", "hi skydive", "hey skydiving", "hey skynet",
-            "hey skylight",
+    if phrase in {"hey skydive", "ok skydive", "okay skydive"}:
+        # Compare common near misses with the selected greeting. Only a
+        # winning trigger token can activate a session.
+        greeting = words[0]
+        alternatives.extend([greeting, *ending.split()] for ending in (
+            "sky", "skype", "sky high", "sky drive", "schuyler", "skyline",
+            "scotty", "skydiving", "skynet", "skylight",
         ))
+        other = "okay" if greeting == "hey" else "hey"
+        alternatives.extend([prefix, "skydive"] for prefix in (other, "a", "hi"))
     needed = set(words).union(*alternatives)
     phones = {}
     with (model / "cmudict-en-us.dict").open(encoding="utf-8", errors="replace") as source:

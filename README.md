@@ -44,8 +44,10 @@ Live sessions share your focused display and microphone with OpenAI for up to te
 **Off by default.** Turn on **Voice trigger** in the panel. The listener uses [PocketSphinx](https://github.com/cmusphinx/pocketsphinx) and the default microphone. It processes speech locally without saving audio, pauses during a session or while locked, and resumes when idle and unlocked.
 
 1. **Keep the panel open to test.** Wait for **Testing locally**, say **Hey Skydive** on its own, then pause. **Heard it!** confirms a match without starting a session.
-2. If the mic meter stays flat while you speak, check the default input, input volume and mute switch. If it moves but the phrase misses, try **Medium** or **High**. You can also enter two to six US English dictionary words, such as **Hello Computer**, and press Enter.
-3. **Close the panel to arm the trigger.** Wait for the dot on the parachute. A match now starts voice control. Similar speech and audio from speakers can also trigger it, especially on High.
+2. If the mic meter stays flat while you speak, check the default input, input volume and mute switch. If it moves but the phrase misses, try **Medium** or **High**. You can also enter two to six US English dictionary words, such as **Ok Skydive** or **Hello Computer**, and press Enter.
+3. **Close the panel to arm the trigger.** Wait for the dot on the parachute, then say the phrase again. A new match starts voice control. Similar speech and audio from speakers can also trigger it, especially on High.
+
+If the panel still shows “listening” without a mic meter after an update or reinstall, the shell may have kept the old panel in memory. Finish any live session, run `omarchy restart shell` once and reopen the panel. You should see **Testing locally** and **Mic input**.
 
 ## Update or remove
 
