@@ -28,6 +28,7 @@ BarWidget {
     readonly property string sensitivity: ["low", "medium", "high"].includes(setting("sensitivity", "")) ? settings.sensitivity : "low"
     readonly property string triggerState: service?.triggerState ?? "off"
     readonly property bool listening: triggerState === "listening"
+    readonly property bool testing: listening || triggerState === "heard"
     readonly property bool triggerError: ["needsPackage", "unknownPhrase", "listenerError", "audioError"].includes(triggerState)
     readonly property bool live: phase === "live"
     readonly property bool activeSession: live || phase === "starting" || phase === "stopping"
@@ -111,8 +112,8 @@ BarWidget {
                 spacing: Style.space(9)
                 Label { text: "󰲴"; font.pixelSize: Style.space(23); color: root.tint }
                 Label { text: "Freefall"; font.bold: true; font.pixelSize: Style.space(19); Layout.fillWidth: true }
-                Rectangle { width: Style.space(7); height: width; radius: width/2; color: root.activeSession ? Commons.Color.urgent : root.listening ? Commons.Color.accent : Commons.Color.muted }
-                Label { text: root.live ? root.counter : tr.t(root.listening ? "listening" : root.phase); font.pixelSize: Style.font.bodySmall }
+                Rectangle { width: Style.space(7); height: width; radius: width/2; color: root.activeSession ? Commons.Color.urgent : root.testing ? Commons.Color.accent : Commons.Color.muted }
+                Label { text: root.live ? root.counter : tr.t(root.testing ? "testing" : root.phase); font.pixelSize: Style.font.bodySmall }
             }
             Rectangle {
                 visible: root.phase === "idle"
@@ -187,13 +188,44 @@ BarWidget {
                         }
                     }
                 }
+                RowLayout {
+                    visible: !root.triggerError
+                    Layout.fillWidth: true
+                    spacing: Style.space(8)
+                    Label {
+                        text: "󰍬 " + tr.t("micInput")
+                        font.pixelSize: Style.font.bodySmall
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: Style.space(6)
+                        radius: height / 2
+                        color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
+                        Rectangle {
+                            height: parent.height
+                            width: parent.width * (root.service?.micLevel ?? 0) / 100
+                            radius: height / 2
+                            color: root.tint
+                            Behavior on width { NumberAnimation { duration: 95 } }
+                        }
+                    }
+                }
                 Label {
                     Layout.fillWidth: true
                     font.pixelSize: Style.font.bodySmall
                     lineHeight: 1.18
-                    color: root.triggerError ? Commons.Color.urgent : root.triggerState === "heard" ? Commons.Color.accent : root.ink
+                    Layout.minimumHeight: root.triggerError ? 0 : Math.ceil(font.pixelSize * 3)
+                    verticalAlignment: Text.AlignVCenter
+                    color: root.triggerError ? Commons.Color.urgent : root.triggerState === "heard" ? root.tint : root.ink
                     font.bold: root.triggerState === "heard"
-                    text: tr.t(root.triggerState === "off" ? "paused" : root.listening ? "testHint" : root.triggerState)
+                    text: tr.t(root.triggerState === "off" ? "paused" : root.listening ? root.service.micActivity : root.triggerState)
+                }
+                Label {
+                    visible: !root.triggerError
+                    Layout.fillWidth: true
+                    font.pixelSize: Style.font.bodySmall
+                    opacity: 0.78
+                    text: tr.t("armedHint")
                 }
             }
             RowLayout {

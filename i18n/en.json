@@ -21,11 +21,10 @@
   "buildFailed": "Build failed. Run ./build in the plugin directory for details.",
   "trigger": "Voice trigger",
   "triggerOff": "Listen locally for a wake phrase.",
-  "listening": "Listening locally",
   "heard": "Heard it! No session started.",
   "paused": "Listener paused",
   "preparing": "Preparing the listener…",
-  "testHint": "Say the phrase here to test. With the panel closed, a match starts voice control. Similar speech can also trigger it.",
+  "testHint": "Say the phrase on its own, then pause.",
   "phrase": "Wake phrase",
   "save": "Save",
   "sensitivity": "Sensitivity",
@@ -37,5 +36,12 @@
   "listenerError": "Couldn’t start the listener. Check base-devel, libpulse and PocketSphinx.",
   "audioError": "Microphone unavailable. Retrying…",
   "triggerTip": "Freefall · Listening locally for the wake phrase",
-  "triggerIssue": "Freefall · Voice trigger needs attention"
+  "triggerIssue": "Freefall · Voice trigger needs attention",
+  "testing": "Testing locally",
+  "micInput": "Mic input",
+  "speech": "Hearing speech…",
+  "miss": "Speech heard, no match. Pause before and after the phrase or adjust sensitivity.",
+  "continuous": "Hearing continuous audio. Pause or check your input.",
+  "noSignal": "No sound detected. Speak or check your default mic and mute switch.",
+  "armedHint": "With the panel closed, a match starts voice control. Similar speech can also trigger it."
 }

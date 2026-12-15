@@ -5,7 +5,15 @@ ShellRoot {
     id: root
     property int step: 0
     property int ticks: 0
-    Service { id: svc }
+    property bool sawInput: false
+    property bool sawMiss: false
+    Service {
+        id: svc
+        onMicActivityChanged: {
+            if (micActivity === "speech" && micLevel === 67) root.sawInput = true
+            if (micActivity === "miss") root.sawMiss = true
+        }
+    }
     QtObject {
         id: view
         property bool opened: true
@@ -32,6 +40,7 @@ ShellRoot {
                 break
             case 1:
                 if (svc.triggerState !== "heard" || svc.phase !== "idle") return
+                if (!root.sawInput || !root.sawMiss || svc.micLevel) return
                 view.opened = false
                 break
             case 2: // A hit with the panel closed starts Control once.

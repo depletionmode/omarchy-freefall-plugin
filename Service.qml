@@ -17,6 +17,8 @@ Item {
     readonly property bool building: phase === "building"
     readonly property bool live: phase === "live"
     readonly property string triggerState: wake.status
+    readonly property int micLevel: wake.level
+    readonly property string micActivity: wake.activity || (wake.quietFrames >= 20 ? "noSignal" : "testHint")
 
     function attach(view) {
         if (views.indexOf(view) < 0) views = views.concat([view])

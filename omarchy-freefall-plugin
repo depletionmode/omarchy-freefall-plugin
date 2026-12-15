@@ -9,8 +9,6 @@ import pathlib
 import signal
 import subprocess
 import sys
-import tempfile
-import time
 
 root = pathlib.Path(__file__).resolve().parent
 data = (
@@ -103,9 +101,6 @@ def main():
     )
     with (
         lock_path.open("a") as lock,
-        tempfile.TemporaryDirectory(
-            prefix="omarchy-freefall-plugin-", dir=os.environ.get("XDG_RUNTIME_DIR")
-        ) as tmp,
         contextlib.ExitStack() as stack,
     ):
         try:
@@ -119,21 +114,6 @@ def main():
             return proc
 
         args = [str(client), "--mode", "linux", "--timeout", "600"]
-        sock = pathlib.Path(tmp, "input.sock")
-        os.environ["YDOTOOL_SOCKET"] = str(sock)
-        daemon = start(
-            ["ydotoold", "-p", str(sock), "-P", "0600"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        for _ in range(100):
-            if sock.is_socket() or daemon.poll() is not None:
-                break
-            time.sleep(0.02)
-        if not sock.is_socket() or daemon.poll() is not None:
-            raise RuntimeError(
-                "Cannot start ydotoold. Check write access to /dev/uinput."
-            )
         # Do not send the desktop's shortcut list with session context.
         args.append("--no-hyprland-bindings")
         # Forward only the connection state, never session text or desktop commands.

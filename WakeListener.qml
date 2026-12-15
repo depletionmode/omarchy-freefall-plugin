@@ -10,6 +10,9 @@ Item {
     property string phrase: "Hey Skydive"
     property string sensitivity: "low"
     property string status: "off"
+    property int level: 0
+    property int quietFrames: 0
+    property string activity: ""
     property bool discarded: false
     property bool matched: false
     readonly property bool running: listener.running
@@ -19,6 +22,10 @@ Item {
 
     function reset() {
         retry.stop()
+        clearActivity.stop()
+        level = 0
+        quietFrames = 0
+        activity = ""
         status = armed ? "preparing" : "off"
         if (listener.running) {
             discarded = true
@@ -38,13 +45,20 @@ Item {
         if (listener.running) listener.signal(15)
     }
     Timer {
+        id: clearActivity
+        interval: 3500
+        onTriggered: root.activity = ""
+    }
+    Timer {
         id: retry
         onTriggered: {
             if (!root.armed || listener.running) return
             root.matched = false
             root.discarded = false
             root.status = "preparing"
-            listener.command = [root.program, root.sensitivity, root.phrase]
+            listener.command = root.testing
+                ? [root.program, "--test", root.sensitivity, root.phrase]
+                : [root.program, root.sensitivity, root.phrase]
             listener.running = true
         }
     }
@@ -54,7 +68,17 @@ Item {
             onRead: line => {
                 if (root.discarded || !root.armed) return
                 if (line === "listening") root.status = "listening"
-                if (line === "match" && root.status === "listening") root.matched = true
+                if (root.status !== "listening") return
+                if (line === (root.testing ? "heard" : "match")) root.matched = true
+                if (!root.testing) return
+                if (/^level [0-9]{1,3}$/.test(line)) {
+                    root.level = Math.min(100, Number(line.slice(6)))
+                    root.quietFrames = root.level ? 0 : Math.min(20, root.quietFrames + 1)
+                } else if (["speech", "continuous", "miss"].includes(line)) {
+                    root.activity = line
+                    clearActivity.stop()
+                    if (line === "miss") clearActivity.restart()
+                }
             }
         }
         stderr: SplitParser { onRead: line => {} }
@@ -64,13 +88,16 @@ Item {
                 root.released()
                 return
             }
+            root.level = 0
+            root.activity = ""
+            clearActivity.stop()
             if (code === 0 && exitStatus === 0 && root.matched) {
                 if (!root.testing) {
                     root.triggered()
                     return
                 }
                 root.status = "heard"
-                retry.interval = 1300
+                retry.interval = 2500
                 retry.restart()
                 return
             }

@@ -307,10 +307,77 @@ index 68d6fe0..5322905 100644
          let (x, y) = cursor.scale(self.screen, *self.dimensions.read().unwrap());
          (
 diff --git a/src/backend/linux.rs b/src/backend/linux.rs
-index 779ff5d..f541459 100644
+index 779ff5d..99d1b24 100644
 --- a/src/backend/linux.rs
 +++ b/src/backend/linux.rs
-@@ -730,6 +730,15 @@ impl Linux {
+@@ -190,6 +190,12 @@ impl Linux {
+     fn hyprland(&self) -> bool {
+         self.monitor.compositor == Compositor::Hyprland
+     }
++    // The Omarchy session exposes both Wayland virtual device managers.
++    // Keep Hyprland's monitor-aware cursor movement, but use the same
++    // compositor-scoped keyboard and pointer worker as Sway for input.
++    fn wayland_devices(&self) -> bool {
++        self.sway() || self.hyprland()
++    }
+     fn gnome(&self) -> bool {
+         self.monitor.compositor == Compositor::GnomeWayland
+     }
+@@ -280,7 +286,10 @@ impl Linux {
+     }
+
+     async fn ydotool(&self, args: &[&str]) -> Result<()> {
+-        ensure!(!self.sway(), "Global input is disabled for Sway");
++        ensure!(
++            !self.wayland_devices(),
++            "Global input is disabled for Sway and Hyprland"
++        );
+         ensure!(
+             self.monitor.compositor != Compositor::None,
+             "No display server detected (set WAYLAND_DISPLAY or DISPLAY)"
+@@ -341,7 +350,7 @@ impl Linux {
+         if down {
+             self.buttons.insert(button.to_owned());
+         }
+-        if self.sway() {
++        if self.wayland_devices() {
+             self.devices()
+                 .await?
+                 .input(json!({"op":"button","code":code,"down":down}))
+@@ -414,7 +423,7 @@ impl Linux {
+     }
+
+     async fn start_pointer_modifiers(&mut self) -> Result<()> {
+-        if self.sway() || self.modifiers.is_empty() {
++        if self.wayland_devices() || self.modifiers.is_empty() {
+             return Ok(());
+         }
+         if let Some(portal) = &mut self.portal {
+@@ -542,13 +551,7 @@ impl Linux {
+         let mask = keys::mask(mods)?;
+         let super_chord = self.hyprland() && mask & keys::SUPER_MASK != 0;
+         if let Some((code, shifted)) = keys::key(key) {
+-            // Hyprland matches physical shortcuts against its keymap. wtype
+-            // assigns temporary keycodes which can trigger a different binding.
+-            let ctrl_alt_fn = matches!(code, 59..=68 | 87 | 88) && mask & (4 | 8) == (4 | 8);
+-            if self.sway()
+-                || super_chord
+-                || self.hyprland() && (code == keys::KEY_LEFTMETA || ctrl_alt_fn)
+-            {
++            if self.wayland_devices() {
+                 return self
+                     .devices()
+                     .await?
+@@ -630,7 +633,7 @@ impl Linux {
+             }
+             return Err(Self::generic_wayland_unavailable_error());
+         }
+-        if self.sway() || executable("wtype").is_some() {
++        if self.wayland_devices() || executable("wtype").is_some() {
+             run("wtype", &["-s", "45", "--", text]).await?;
+         } else {
+             self.ydotool(&["type", "--key-delay", "1", "--", text])
+@@ -730,6 +733,15 @@ impl Linux {
              self.dms = true;
              return self.wait_for_launcher(false).await;
          }
@@ -326,6 +393,24 @@ index 779ff5d..f541459 100644
          let candidates: &[(&str, &[&str])] = if self.x11() {
              &[
                  ("rofi", &["-show", "drun"]),
+@@ -872,7 +884,7 @@ impl Linux {
+                 self.modifiers.push(key.to_owned());
+             }
+         }
+-        if self.sway() {
++        if self.wayland_devices() {
+             let mods = keys::mask(&self.modifiers)?;
+             self.devices()
+                 .await?
+@@ -928,7 +940,7 @@ impl Linux {
+             "computer.drag" => self.drag(cmd, button).await?,
+             "computer.scroll" => {
+                 let (dx, dy) = keys::scroll(cmd);
+-                if self.sway() {
++                if self.wayland_devices() {
+                     // A negative vertical service delta scrolls down, opposite to Wayland.
+                     self.devices()
+                         .await?
 diff --git a/src/backend/mod.rs b/src/backend/mod.rs
 index 1fc9088..02e43ef 100644
 --- a/src/backend/mod.rs
@@ -460,9 +545,18 @@ index d86f56e..f0eca1b 100644
          }
          let default = default_config_dir().map(|dir| dir.join("freefall").join("session.json"));
 diff --git a/src/overlay.rs b/src/overlay.rs
-index bd3500d..5548b52 100644
+index bd3500d..a772061 100644
 --- a/src/overlay.rs
 +++ b/src/overlay.rs
+@@ -15,7 +15,7 @@ pub enum OutputTarget {
+ }
+
+ #[cfg(target_os = "linux")]
+-pub use linux::{Overlay, layer_shell_version};
++pub use linux::{Overlay, wayland_capabilities};
+
+ #[cfg(windows)]
+ pub use windows_overlay::WinOverlay;
 @@ -29,8 +29,7 @@ mod linux {
      };
 
@@ -486,7 +580,7 @@ index bd3500d..5548b52 100644
 
      #[derive(Clone, Debug)]
      struct OutputInfo {
-@@ -272,7 +267,8 @@ mod linux {
+@@ -272,18 +267,23 @@ mod linux {
          viewport: Option<WpViewport>,
          fractional: Option<WpFractionalScaleV1>,
          shm: WlShm,
@@ -495,8 +589,30 @@ index bd3500d..5548b52 100644
 +        next_frame: Option<Instant>,
      }
 
-     pub fn layer_shell_version() -> Result<u32> {
-@@ -372,6 +368,8 @@ mod linux {
+-    pub fn layer_shell_version() -> Result<u32> {
++    // A read-only registry probe. Do not create virtual input devices
++    // until a live session actually needs one.
++    pub fn wayland_capabilities() -> Result<[Option<u32>; 3]> {
+         let conn = Connection::connect_to_env()?;
+         let (globals, _) = registry_queue_init::<State>(&conn)?;
+-        globals.contents().with_list(|list| {
+-            list.iter()
+-                .find(|g| g.interface == "zwlr_layer_shell_v1")
+-                .map(|g| g.version)
+-                .context("Compositor does not advertise wlr-layer-shell")
+-        })
++        Ok(globals.contents().with_list(|list| {
++            [
++                "zwlr_layer_shell_v1",
++                "zwp_virtual_keyboard_manager_v1",
++                "zwlr_virtual_pointer_manager_v1",
++            ]
++            .map(|name| list.iter().find(|g| g.interface == name).map(|g| g.version))
++        }))
+     }
+
+     impl Overlay {
+@@ -372,6 +372,8 @@ mod linux {
              while !state.resized && !state.closed {
                  queue.blocking_dispatch(&mut state)?;
              }
@@ -505,7 +621,7 @@ index bd3500d..5548b52 100644
              let mut overlay = Self {
                  conn,
                  queue,
-@@ -381,7 +379,8 @@ mod linux {
+@@ -381,7 +383,8 @@ mod linux {
                  viewport,
                  fractional,
                  shm,
@@ -515,7 +631,7 @@ index bd3500d..5548b52 100644
              };
              overlay.redraw()?;
              overlay.queue.roundtrip(&mut overlay.state)?;
-@@ -408,11 +407,11 @@ mod linux {
+@@ -408,11 +411,11 @@ mod linux {
                  "Invalid scaled overlay dimensions"
              );
              let (w, h) = (buf_w as i32, buf_h as i32);
@@ -532,7 +648,7 @@ index bd3500d..5548b52 100644
              let mut file = match env::var_os("XDG_RUNTIME_DIR") {
                  Some(dir) => tempfile::tempfile_in(dir)?,
                  None => tempfile::tempfile()?,
-@@ -447,15 +446,24 @@ mod linux {
+@@ -447,15 +450,24 @@ mod linux {
                  let Some(read) = self.queue.prepare_read() else {
                      continue;
                  };
@@ -557,7 +673,7 @@ index bd3500d..5548b52 100644
                      request = requests.recv() => {
                          drop(read);
                          match request {
-@@ -465,8 +473,7 @@ mod linux {
+@@ -465,8 +477,7 @@ mod linux {
                                  let _ = reply.send(result);
                              }
                              Some(Request::Status(text,tone,reply)) => {
@@ -568,7 +684,7 @@ index bd3500d..5548b52 100644
                              Some(Request::Reset(reply)) => {
                                  self.ink.reset();
 diff --git a/src/protocol.rs b/src/protocol.rs
-index 02f5b5f..31dc846 100644
+index 02f5b5f..3e2a2bf 100644
 --- a/src/protocol.rs
 +++ b/src/protocol.rs
 @@ -76,7 +76,10 @@ impl Screen {
@@ -583,6 +699,121 @@ index 02f5b5f..31dc846 100644
              if opts.has_local_actions() {
                  opts.actions.describe(&mut context);
              } else {
+@@ -194,6 +197,8 @@ pub async fn probe() -> Result<()> {
+         env::consts::ARCH
+     );
+
++    #[cfg(not(windows))]
++    let hyprland = env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty());
+     #[cfg(not(windows))]
+     {
+         let xdg_session_type = env::var("XDG_SESSION_TYPE").ok().filter(|v| !v.is_empty());
+@@ -203,7 +208,6 @@ pub async fn probe() -> Result<()> {
+         let desktop_session = env::var("DESKTOP_SESSION").ok().filter(|v| !v.is_empty());
+         let wayland_display = env::var("WAYLAND_DISPLAY").ok().filter(|v| !v.is_empty());
+         let display = env::var("DISPLAY").ok().filter(|v| !v.is_empty());
+-        let hyprland = env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty());
+         let sway = env::var_os("SWAYSOCK").is_some_and(|v| !v.is_empty());
+         let display_mode = detect_display_mode(
+             xdg_session_type.as_deref(),
+@@ -254,15 +258,22 @@ pub async fn probe() -> Result<()> {
+         if wayland_display.is_some() {
+             let (tx, rx) = tokio::sync::oneshot::channel();
+             std::thread::spawn(move || {
+-                let _ = tx.send(crate::overlay::layer_shell_version());
++                let _ = tx.send(crate::overlay::wayland_capabilities());
+             });
+-            let layer = match tokio::time::timeout(Duration::from_secs(2), rx).await {
+-                Ok(Ok(Ok(v))) => format!("supported (v{v})"),
+-                Ok(Ok(Err(e))) => format!("unavailable ({e:#})"),
+-                Ok(Err(_)) => "probe failed".into(),
+-                Err(_) => "compositor timed out".into(),
+-            };
+-            println!("  {:28}: {layer}", "wlr-layer-shell");
++            match tokio::time::timeout(Duration::from_secs(2), rx).await {
++                Ok(Ok(Ok(versions))) => {
++                    let names = ["wlr-layer-shell", "virtual keyboard", "virtual pointer"];
++                    for (name, version) in names.into_iter().zip(versions) {
++                        match version {
++                            Some(v) => println!("  {name:28}: advertised (v{v})"),
++                            None => println!("  {name:28}: unavailable"),
++                        }
++                    }
++                }
++                Ok(Ok(Err(e))) => println!("  {:28}: unavailable ({e:#})", "Wayland protocols"),
++                Ok(Err(_)) => println!("  {:28}: probe failed", "Wayland protocols"),
++                Err(_) => println!("  {:28}: timed out", "Wayland protocols"),
++            }
+             let portals = crate::backend::portal::probe_portals().await;
+             println!("  {:28}: {}", "portal ScreenCast", portals.screencast);
+             println!(
+@@ -311,20 +322,24 @@ pub async fn probe() -> Result<()> {
+
+     println!("[Tools]");
+     #[cfg(not(windows))]
+-    let tools: &[&str] = &[
+-        "grim",
+-        "hyprctl",
+-        "ydotool",
+-        "wtype",
+-        "xdotool",
+-        "dms",
+-        "fuzzel",
+-        "adb",
+-        "pacat",
+-        "espeak-ng",
+-        "codex",
+-        "chrome",
+-    ];
++    let tools: &[&str] = if hyprland {
++        &["grim", "hyprctl", "wtype", "pacat", "codex"]
++    } else {
++        &[
++            "grim",
++            "hyprctl",
++            "ydotool",
++            "wtype",
++            "xdotool",
++            "dms",
++            "fuzzel",
++            "adb",
++            "pacat",
++            "espeak-ng",
++            "codex",
++            "chrome",
++        ]
++    };
+     #[cfg(windows)]
+     let tools: &[&str] = &["adb", "powershell", "codex", "chrome"];
+     for tool in tools {
+@@ -339,15 +354,18 @@ pub async fn probe() -> Result<()> {
+         );
+     }
+     #[cfg(not(windows))]
+-    println!(
+-        "  {:16}: {}",
+-        "YDOTOOL_SOCKET",
+-        ydotool_socket()
+-            .as_deref()
+-            .unwrap_or(Path::new("(none)"))
+-            .display()
+-    );
+-
++    if hyprland {
++        println!("  {:16}: freefall-wayland + hyprctl + wtype", "input");
++    } else {
++        println!(
++            "  {:16}: {}",
++            "YDOTOOL_SOCKET",
++            ydotool_socket()
++                .as_deref()
++                .unwrap_or(Path::new("(none)"))
++                .display()
++        );
++    }
+     println!("[Account]");
+     let creds = match auth::resolve().await {
+         Ok(creds) => creds,
 diff --git a/src/session.rs b/src/session.rs
 index 81ff880..23d5558 100644
 --- a/src/session.rs
@@ -662,3 +893,99 @@ index 81ff880..23d5558 100644
      #[tokio::test]
      async fn only_unique_ready_commands_receive_ordered_results() -> Result<()> {
          let opts = Options::parse_from(["freefall"]);
+diff --git a/tests/input.rs b/tests/input.rs
+index 87d3110..86929d1 100644
+--- a/tests/input.rs
++++ b/tests/input.rs
+@@ -264,20 +264,25 @@ async fn local_actions() -> Result<()> {
+     Ok(())
+ }
+
+-#[test]
+-fn hyprland_super_shortcuts_use_physical_keys() -> Result<()> {
+-    isolated("hyprland_super_shortcuts_use_physical_keys", async {
+-        fs::write(
+-            "freefall-wayland",
+-            r#"#!/bin/sh
++fn mock_wayland() -> Result<()> {
++    fs::write(
++        "freefall-wayland",
++        r#"#!/bin/sh
+ echo ready
+ while IFS= read -r packet; do
+     echo "$packet" >> packets
+     echo ok
+ done
+ "#,
+-        )?;
+-        fs::set_permissions("freefall-wayland", fs::Permissions::from_mode(0o700))?;
++    )?;
++    fs::set_permissions("freefall-wayland", fs::Permissions::from_mode(0o700))?;
++    Ok(())
++}
++
++#[test]
++fn hyprland_super_shortcuts_use_physical_keys() -> Result<()> {
++    isolated("hyprland_super_shortcuts_use_physical_keys", async {
++        mock_wayland()?;
+         let opts = Options::parse_from(["freefall", "--mode", "linux", "--no-overlay"]);
+         let mut desktop = Backend::open(&opts).await?;
+         for cmd in [
+@@ -300,7 +305,9 @@ done
+         assert_eq!(
+             packets,
+             [
++                json!({"op":"modifiers","mods":64}),
+                 json!({"op":"press","mods":64,"code":4}),
++                json!({"op":"modifiers","mods":0}),
+                 json!({"op":"press","mods":65,"code":28}),
+                 json!({"op":"press","mods":72,"code":20}),
+                 json!({"op":"press","mods":76,"code":88}),
+@@ -318,6 +325,7 @@ fn hyprland_input_and_cancellation() -> Result<()> {
+ }
+
+ async fn hyprland() -> Result<()> {
++    mock_wayland()?;
+     let opts = Options::parse_from(["freefall", "--mode", "linux", "--no-overlay"]);
+     let mut desktop = Backend::open(&opts).await?;
+     for (x, y) in [(550, 330), (25, 40), (50, 90)] {
+@@ -347,6 +355,9 @@ async fn hyprland() -> Result<()> {
+         .execute(&json!({"type":"computer.hold","key":"ctrl"}))
+         .await?;
+     assert_eq!(desktop.modifiers(), ["ctrl"]);
++    desktop
++        .execute(&json!({"type":"computer.scroll","delta_y":-80}))
++        .await?;
+     desktop
+         .execute(&json!({"type":"computer.press","character":"l"}))
+         .await?;
+@@ -368,8 +379,26 @@ async fn hyprland() -> Result<()> {
+     desktop.reset().await;
+     let calls = fs::read_to_string("calls")?;
+     assert!(calls.contains("dms ipc call launcher open\ndms ipc call island status"));
+-    assert!(calls.contains("ydotool key 29:1 38:1 38:0 29:0"));
+-    assert!(calls.contains("wtype -s 45 -- echo hi\nydotool key 28:1 28:0\nydotool key 15:1 15:0"));
+-    assert!(calls.ends_with("ydotool click 0x40\nwtype -s 45 -- first\nydotool click 0x80\n"));
++    assert!(!calls.contains("ydotool"), "{calls}");
++    assert!(calls.contains("wtype -s 45 -- echo hi"));
++    assert!(calls.ends_with("wtype -s 45 -- first\n"));
++    let packets = fs::read_to_string("packets")?
++        .lines()
++        .map(serde_json::from_str)
++        .collect::<serde_json::Result<Vec<serde_json::Value>>>()?;
++    assert_eq!(
++        packets,
++        [
++            json!({"op":"press","mods":0,"code":28}),
++            json!({"op":"modifiers","mods":4}),
++            json!({"op":"scroll","dx":0,"dy":2}),
++            json!({"op":"press","mods":4,"code":38}),
++            json!({"op":"modifiers","mods":0}),
++            json!({"op":"press","mods":0,"code":28}),
++            json!({"op":"press","mods":0,"code":15}),
++            json!({"op":"button","code":272,"down":true}),
++            json!({"op":"button","code":272,"down":false}),
++        ]
++    );
+     Ok(())
+ }

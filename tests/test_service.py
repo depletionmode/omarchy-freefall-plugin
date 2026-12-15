@@ -27,8 +27,17 @@ class Service(unittest.TestCase):
                     trap 'rm -f "$HOME/listening"' EXIT
                     trap 'exit 15' TERM
                     echo listening
-                    sleep 0.25
-                    echo match
+                    if [[ $1 == --test ]]; then
+                        echo 'level 67'
+                        echo speech
+                        sleep 0.15
+                        echo miss
+                        sleep 0.15
+                        echo heard
+                    else
+                        sleep 0.25
+                        echo match
+                    fi
                 """,
                 "omarchy-freefall-plugin": """
                     test ! -e "$HOME/listening" || exit 14
@@ -61,7 +70,7 @@ class Service(unittest.TestCase):
             )
             self.assertEqual(
                 (home / "heard").read_text().splitlines(),
-                ["low Hey Skydive"] * 3 + ["medium Hello Computer"],
+                ["--test low Hey Skydive", "low Hey Skydive", "low Hey Skydive", "medium Hello Computer"],
             )
             self.assertFalse((home / "listening").exists())
             self.assertFalse((home / "live").exists())

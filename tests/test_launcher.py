@@ -36,13 +36,8 @@ class VoiceLauncher(unittest.TestCase):
             "freefall",
             'echo "$@" > "$XDG_RUNTIME_DIR/args"; echo PRIVATE; echo "[READY] ok"; read -r line; echo "$line" > "$XDG_RUNTIME_DIR/action"',
         )
-        self.stub(
-            "ydotoold",
-            """exec python3 -c 'import os,socket,time
-s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
-s.bind(os.environ["YDOTOOL_SOCKET"])
-time.sleep(30)'""",
-        )
+        for name in ["ydotool", "ydotoold"]:
+            self.stub(name, 'echo called > "$XDG_RUNTIME_DIR/global-input"; exit 1')
 
     def stub(self, name, body):
         path = self.root / "bin" / name
@@ -72,6 +67,7 @@ time.sleep(30)'""",
     def test_voice_control_and_private_output(self):
         self.assertEqual(self.invoke("--bar"), "ready")
         args = (self.root / "args").read_text().split()
+        self.assertFalse((self.root / "global-input").exists())
         self.assertIn("--mic", args)
         self.assertIn("--interactive", args)
         self.assertIn("--no-hyprland-bindings", args)
