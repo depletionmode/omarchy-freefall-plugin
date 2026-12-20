@@ -77,9 +77,11 @@ if (opts.bar or opts.preview or opts.probe or opts.sandbox) and not ready():
         os.execv(root / "build", [str(root / "build")])
     subprocess.run([root / "build"], check=True)
 if opts.preview:
-    os.execv(client, [str(client), "--mode", "linux", "--preview"])
-if opts.probe or opts.sandbox:
-    os.execv(client, [str(client)] + (["--probe"] if opts.probe else []))
+    os.execv(client, [str(client), "--mode", "linux", "--preview", "--no-mic"])
+if opts.probe:
+    os.execv(client, [str(client), "--probe"])
+if opts.sandbox:
+    os.execv(client, [str(client), "--mode", "sandbox", "--omarchy", "--no-mic"])
 if not opts.bar:
     action = "stop" if opts.stop else "voice" if opts.toggle else "panel"
     os.execvp("omarchy-shell", ["omarchy-shell", "omarchy-freefall-plugin", action])
@@ -113,21 +115,27 @@ def main():
             stack.callback(stop, proc)
             return proc
 
-        args = [str(client), "--mode", "linux", "--timeout", "600"]
-        # Do not send the desktop's shortcut list with session context.
-        args.append("--no-hyprland-bindings")
+        args = [
+            str(client), "--omarchy", "--mode", "linux", "--timeout", "600",
+            "--monitors", "focused", "--no-hyprland-bindings", "--no-wake-word",
+            "--no-planner", "--interactive", "--mic",
+        ]
         # Forward only the connection state, never session text or desktop commands.
         proc = start(
-            args + ["--interactive", "--mic"],
+            args,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
+        failure = None
         for line in proc.stdout:
             if line.startswith(b"[READY] "):
                 print("ready", flush=True)
             elif line.startswith(b"[OVERLAY] Unavailable"):
                 return 74
-        return proc.wait()
+            elif line.startswith(b"freefall: Skydive offer failed (HTTP 403 "):
+                failure = 77
+        code = proc.wait()
+        return failure if code and failure else code
 
 
 def interrupt(*_):

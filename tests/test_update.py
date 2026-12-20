@@ -56,10 +56,6 @@ class Update(unittest.TestCase):
             git("init", "-q", "-b", "trunk")
             (upstream / "src").mkdir()
             (upstream / "src/main.rs").write_text("before\n")
-            (upstream / "scripts").mkdir()
-            (upstream / "scripts/prepare-deps.sh").write_text(
-                "grep -qx after src/main.rs\n"
-            )
             shutil.copy(Path(__file__).resolve().parents[1] / "build", root)
             (root / "renderer").mkdir()
             (root / "renderer/omarchy.rs").touch()
@@ -70,6 +66,9 @@ class Update(unittest.TestCase):
             cargo.write_text(
                 """#!/bin/sh
 set -eu
+grep -qx after src/main.rs
+test -f src/omarchy.rs
+case " $* " in *" --locked "*) ;; *) exit 1 ;; esac
 if [ "$1" = test ]; then test ! -f fail; exit; fi
 mkdir -p "$CARGO_TARGET_DIR/release"
 for tool in freefall freefall-rtc freefall-wayland; do

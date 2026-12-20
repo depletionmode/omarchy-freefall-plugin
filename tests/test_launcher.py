@@ -70,7 +70,11 @@ class VoiceLauncher(unittest.TestCase):
         self.assertFalse((self.root / "global-input").exists())
         self.assertIn("--mic", args)
         self.assertIn("--interactive", args)
+        self.assertIn("--omarchy", args)
+        self.assertEqual(args[args.index("--monitors") + 1], "focused")
         self.assertIn("--no-hyprland-bindings", args)
+        self.assertIn("--no-wake-word", args)
+        self.assertIn("--no-planner", args)
         self.assertEqual((self.root / "action").read_text().strip(), "/clear")
         self.assertTrue((self.root / "omarchy-freefall-plugin.lock").exists())
         self.assertFalse(list(self.root.glob("omarchy-freefall-plugin-*")))
@@ -96,6 +100,26 @@ class VoiceLauncher(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError) as caught:
             self.invoke("--bar")
         self.assertEqual(caught.exception.returncode, 74)
+
+    def test_diagnostic_modes(self):
+        for flag, expected in [
+            ("--preview", "--mode linux --preview --no-mic"),
+            ("--probe", "--probe"),
+            ("--sandbox", "--mode sandbox --omarchy --no-mic"),
+        ]:
+            with self.subTest(flag=flag):
+                self.invoke(flag)
+                self.assertEqual((self.root / "args").read_text().strip(), expected)
+
+    def test_forbidden_offer_is_reported_without_private_output(self):
+        error = "freefall: Skydive offer failed (HTTP 403 Forbidden)"
+        for line, code in [(error, 77), ("[TEXT] " + error, 1)]:
+            with self.subTest(line=line):
+                self.stub("freefall", f'echo PRIVATE; echo "{line}" >&2; exit 1')
+                with self.assertRaises(subprocess.CalledProcessError) as caught:
+                    self.invoke("--bar")
+                self.assertEqual(caught.exception.returncode, code)
+                self.assertEqual(caught.exception.output, "")
 
 
 if __name__ == "__main__":

@@ -1,10 +1,10 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 29102fe..1f22c43 100644
+index ac149cd..5429e10 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -569,6 +569,29 @@ version = "1.12.2"
- source = "registry+https://github.com/rust-lang/crates.io-index"
- checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
+@@ -637,6 +637,29 @@ dependencies = [
+  "tinyvec",
+ ]
 
 +[[package]]
 +name = "cairo-rs"
@@ -32,24 +32,24 @@ index 29102fe..1f22c43 100644
  [[package]]
  name = "calloop"
  version = "0.13.0"
-@@ -1813,6 +1836,7 @@ dependencies = [
-  "ashpd",
-  "axum",
+@@ -1782,6 +1805,7 @@ dependencies = [
+  "base64 0.22.1",
   "bytes",
+  "bzip2-rs",
 + "cairo-rs",
   "clap",
   "cosmic-text",
   "cpal",
-@@ -1824,6 +1848,7 @@ dependencies = [
-  "jpeg-decoder",
+@@ -1797,6 +1821,7 @@ dependencies = [
+  "ksni",
   "openh264",
   "opus",
 + "pangocairo",
   "pipewire",
+  "raw-window-handle",
   "reis",
-  "reqwest",
-@@ -2027,6 +2052,36 @@ dependencies = [
-  "polyval",
+@@ -2015,6 +2040,36 @@ dependencies = [
+  "wasm-bindgen",
  ]
 
 +[[package]]
@@ -85,7 +85,7 @@ index 29102fe..1f22c43 100644
  [[package]]
  name = "gl"
  version = "0.14.0"
-@@ -2047,6 +2102,48 @@ dependencies = [
+@@ -2035,6 +2090,48 @@ dependencies = [
   "xml-rs",
  ]
 
@@ -134,7 +134,7 @@ index 29102fe..1f22c43 100644
  [[package]]
  name = "glifo"
  version = "0.5.0"
-@@ -2147,6 +2244,17 @@ dependencies = [
+@@ -2135,6 +2232,17 @@ dependencies = [
   "gl_generator",
  ]
 
@@ -150,9 +150,9 @@ index 29102fe..1f22c43 100644
 +]
 +
  [[package]]
- name = "group"
- version = "0.14.0"
-@@ -2753,7 +2861,7 @@ dependencies = [
+ name = "guillotiere"
+ version = "0.7.0"
+@@ -2740,7 +2848,7 @@ dependencies = [
   "libspa-sys",
   "nom 8.0.0",
   "rustix 1.1.6",
@@ -161,7 +161,7 @@ index 29102fe..1f22c43 100644
  ]
 
  [[package]]
-@@ -2764,7 +2872,7 @@ checksum = "3b6e17bdaf63ed0d5e4144022624032b41fd9733112e8c74ac26fc9bf1291924"
+@@ -2751,7 +2859,7 @@ checksum = "3b6e17bdaf63ed0d5e4144022624032b41fd9733112e8c74ac26fc9bf1291924"
  dependencies = [
   "bindgen",
   "cc",
@@ -170,8 +170,8 @@ index 29102fe..1f22c43 100644
  ]
 
  [[package]]
-@@ -3642,6 +3750,54 @@ dependencies = [
-  "sha2 0.11.3",
+@@ -3717,6 +3825,54 @@ dependencies = [
+  "windows-sys 0.101.0",
  ]
 
 +[[package]]
@@ -223,9 +223,9 @@ index 29102fe..1f22c43 100644
 +]
 +
  [[package]]
- name = "parking_lot"
- version = "0.12.5"
-@@ -3762,7 +3918,7 @@ checksum = "9ce653f53e63e5b93853218092ee9a8906a5d082c92f3f1db26316955dd63ce0"
+ name = "parking"
+ version = "2.2.1"
+@@ -3909,7 +4065,7 @@ checksum = "9ce653f53e63e5b93853218092ee9a8906a5d082c92f3f1db26316955dd63ce0"
  dependencies = [
   "bindgen",
   "libspa-sys",
@@ -234,7 +234,7 @@ index 29102fe..1f22c43 100644
  ]
 
  [[package]]
-@@ -5042,6 +5198,19 @@ dependencies = [
+@@ -5429,6 +5585,19 @@ dependencies = [
   "version-compare",
  ]
 
@@ -252,38 +252,58 @@ index 29102fe..1f22c43 100644
 +]
 +
  [[package]]
- name = "target-lexicon"
- version = "0.13.5"
+ name = "tar"
+ version = "0.4.47"
 diff --git a/Cargo.toml b/Cargo.toml
-index a805154..d5dc9a2 100644
+index 97fc00d..676d324 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -38,6 +38,8 @@ rustix = { version = "1", features = ["process"] }
+@@ -50,6 +50,8 @@ rustix = { version = "1", features = ["event", "fs", "net", "process", "stdio"]
+ earshot = "2.0.0"
+
  [target.'cfg(target_os = "linux")'.dependencies]
- ashpd = { version = "0.14", default-features = false, features = ["async-io", "pipewire", "remote_desktop", "screencast"] }
- eframe = { version = "0.38", default-features = false, features = ["wayland", "x11"] }
 +cairo-rs = "0.22"
 +pangocairo = "0.22"
- pipewire = "0.10"
- reis = { version = "0.7", features = ["tokio"] }
- wayland-client = "0.31"
-diff --git a/src/backend/capture.rs b/src/backend/capture.rs
-index 68d6fe0..5322905 100644
---- a/src/backend/capture.rs
-+++ b/src/backend/capture.rs
-@@ -378,6 +378,34 @@ impl Monitor {
-         }
-     }
+ ashpd = { version = "0.14", default-features = false, features = ["async-io", "pipewire", "remote_desktop", "screencast"] }
+ eframe = { version = "0.38", default-features = false, features = ["wayland", "x11"] }
+ ksni = { version = "0.3", default-features = false, features = ["tokio"] }
+diff --git a/src/backend/linux.rs b/src/backend/linux.rs
+index 55f6cf8..bf98184 100644
+--- a/src/backend/linux.rs
++++ b/src/backend/linux.rs
+@@ -208,6 +208,7 @@ enum X11Action {
+ }
 
-+    pub async fn caption_center(&self) -> f64 {
-+        let fallback = self.screen.width as f64 / 2.;
-+        if self.compositor != Compositor::Hyprland {
+ pub struct Linux {
++    pub(super) omarchy: bool,
+     monitor: Arc<Monitor>,
+     capture: watch::Sender<Option<DisplayTarget>>,
+     epoch: u64,
+@@ -238,6 +239,7 @@ impl Linux {
+             monitor: monitor.clone(),
+         }));
+         let linux = Self {
++            omarchy: false,
+             capture: send,
+             epoch,
+             focus_uncertain: false,
+@@ -265,7 +267,36 @@ impl Linux {
+         matches!(
+             self.monitor.compositor,
+             Compositor::Sway | Compositor::Niri | Compositor::Umbriel
++        ) || (self.omarchy && self.hyprland())
++    }
++
++    pub(super) async fn caption_center(&self) -> f64 {
++        let monitor = &self.monitor;
++        let fallback = f64::from(monitor.screen.width) / 2.;
++        if !self.hyprland() {
 +            return fallback;
 +        }
-+        let Ok(Ok(data)) = tokio::time::timeout(
++        let Ok(Ok(data)) = timeout(
 +            Duration::from_millis(120),
 +            run("hyprctl", &["activewindow", "-j"]),
-+        )
+         )
 +        .await
 +        else {
 +            return fallback;
@@ -294,94 +314,48 @@ index 68d6fe0..5322905 100644
 +        let (Some(x), Some(w)) = (win["at"][0].as_f64(), win["size"][0].as_f64()) else {
 +            return fallback;
 +        };
-+        let width = self.dimensions.read().unwrap().0 as f64;
-+        let left = x - self.offset.0 as f64;
++        let width = f64::from(monitor.dimensions.read().unwrap().0);
++        let left = x - f64::from(monitor.offset.0);
 +        let right = (left + w).min(width);
 +        if right <= left.max(0.) {
 +            return fallback;
 +        }
 +        (left.max(0.) + right) * fallback / width
-+    }
-+
-     pub fn position(&self, cursor: Cursor) -> (i32, i32) {
-         let (x, y) = cursor.scale(self.screen, *self.dimensions.read().unwrap());
-         (
-diff --git a/src/backend/linux.rs b/src/backend/linux.rs
-index 779ff5d..99d1b24 100644
---- a/src/backend/linux.rs
-+++ b/src/backend/linux.rs
-@@ -190,6 +190,12 @@ impl Linux {
-     fn hyprland(&self) -> bool {
-         self.monitor.compositor == Compositor::Hyprland
-     }
-+    // The Omarchy session exposes both Wayland virtual device managers.
-+    // Keep Hyprland's monitor-aware cursor movement, but use the same
-+    // compositor-scoped keyboard and pointer worker as Sway for input.
-+    fn wayland_devices(&self) -> bool {
-+        self.sway() || self.hyprland()
-+    }
-     fn gnome(&self) -> bool {
-         self.monitor.compositor == Compositor::GnomeWayland
-     }
-@@ -280,7 +286,10 @@ impl Linux {
      }
 
-     async fn ydotool(&self, args: &[&str]) -> Result<()> {
--        ensure!(!self.sway(), "Global input is disabled for Sway");
-+        ensure!(
-+            !self.wayland_devices(),
-+            "Global input is disabled for Sway and Hyprland"
-+        );
-         ensure!(
-             self.monitor.compositor != Compositor::None,
-             "No display server detected (set WAYLAND_DISPLAY or DISPLAY)"
-@@ -341,7 +350,7 @@ impl Linux {
-         if down {
-             self.buttons.insert(button.to_owned());
+     pub(super) fn check_input(&self) -> Result<()> {
+@@ -496,6 +527,7 @@ impl Linux {
+                     next.screen,
+                     next.output.clone().map(crate::overlay::OutputTarget::Name),
+                     self.typewriter,
++                    self.omarchy,
+                 )
+                 .await?;
+             } else {
+@@ -636,7 +668,7 @@ impl Linux {
+     // Negotiate before sending input. Once a button might be down, switching
+     // devices or replaying an unacknowledged event can leave it stuck.
+     async fn use_virtual_input(&mut self) -> bool {
+-        if !self.hyprland() {
++        if self.omarchy || !self.hyprland() {
+             return self.requires_virtual_input();
          }
--        if self.sway() {
-+        if self.wayland_devices() {
-             self.devices()
-                 .await?
-                 .input(json!({"op":"button","code":code,"down":down}))
-@@ -414,7 +423,7 @@ impl Linux {
-     }
-
-     async fn start_pointer_modifiers(&mut self) -> Result<()> {
--        if self.sway() || self.modifiers.is_empty() {
-+        if self.wayland_devices() || self.modifiers.is_empty() {
-             return Ok(());
+         match self.hyprland_input {
+@@ -742,7 +774,7 @@ impl Linux {
+             desktop.check()?;
          }
-         if let Some(portal) = &mut self.portal {
-@@ -542,13 +551,7 @@ impl Linux {
-         let mask = keys::mask(mods)?;
-         let super_chord = self.hyprland() && mask & keys::SUPER_MASK != 0;
-         if let Some((code, shifted)) = keys::key(key) {
--            // Hyprland matches physical shortcuts against its keymap. wtype
--            // assigns temporary keycodes which can trigger a different binding.
--            let ctrl_alt_fn = matches!(code, 59..=68 | 87 | 88) && mask & (4 | 8) == (4 | 8);
--            if self.sway()
--                || super_chord
--                || self.hyprland() && (code == keys::KEY_LEFTMETA || ctrl_alt_fn)
--            {
-+            if self.wayland_devices() {
-                 return self
-                     .devices()
-                     .await?
-@@ -630,7 +633,7 @@ impl Linux {
-             }
-             return Err(Self::generic_wayland_unavailable_error());
+         let (sx, sy) = self.pointer_position(cursor)?;
+-        if self.requires_virtual_input() {
++        if self.requires_virtual_input() && !self.hyprland() {
+             let screen = self.monitor.screen;
+             self.send_device_input(json!({
+                 "op":"move", "x":x, "y":y, "width":screen.width, "height":screen.height,
+@@ -1235,6 +1267,16 @@ impl Linux {
+         if self.portal_scoped() {
+             return self.press("super", &[]).await;
          }
--        if self.sway() || executable("wtype").is_some() {
-+        if self.wayland_devices() || executable("wtype").is_some() {
-             run("wtype", &["-s", "45", "--", text]).await?;
-         } else {
-             self.ydotool(&["type", "--key-delay", "1", "--", text])
-@@ -730,6 +733,15 @@ impl Linux {
-             self.dms = true;
-             return self.wait_for_launcher(false).await;
-         }
-+        if self.hyprland()
++        if self.omarchy
++            && self.hyprland()
 +            && executable("omarchy-shell").is_some()
 +            && run("omarchy-shell", &["omarchy.dock", "apps"])
 +                .await
@@ -390,120 +364,115 @@ index 779ff5d..99d1b24 100644
 +            sleep(Duration::from_millis(300)).await;
 +            return Ok(());
 +        }
-         let candidates: &[(&str, &[&str])] = if self.x11() {
-             &[
-                 ("rofi", &["-show", "drun"]),
-@@ -872,7 +884,7 @@ impl Linux {
-                 self.modifiers.push(key.to_owned());
-             }
-         }
--        if self.sway() {
-+        if self.wayland_devices() {
-             let mods = keys::mask(&self.modifiers)?;
-             self.devices()
-                 .await?
-@@ -928,7 +940,7 @@ impl Linux {
-             "computer.drag" => self.drag(cmd, button).await?,
-             "computer.scroll" => {
-                 let (dx, dy) = keys::scroll(cmd);
--                if self.sway() {
-+                if self.wayland_devices() {
-                     // A negative vertical service delta scrolls down, opposite to Wayland.
-                     self.devices()
-                         .await?
+         if self.hyprland()
+             && executable("dms").is_some()
+             && run("dms", &["ipc", "call", "launcher", "open"])
 diff --git a/src/backend/mod.rs b/src/backend/mod.rs
-index 1fc9088..02e43ef 100644
+index 34f4ba4..1e6b56c 100644
 --- a/src/backend/mod.rs
 +++ b/src/backend/mod.rs
-@@ -194,6 +194,16 @@ impl Backend {
-     pub async fn execute(&mut self, cmd: &Value) -> Result<()> {
-         let kind = cmd["type"].as_str().context("Missing command type")?;
+@@ -99,12 +99,14 @@ async fn open_linux_overlay(
+             }
+         };
+     }
+-    #[cfg(not(target_os = "linux"))]
+-    let _ = opts;
+-    Ok(open_wayland_overlay(monitor, typewriter).await)
++    Ok(open_wayland_overlay(monitor, typewriter, opts.omarchy || opts.preview).await)
+ }
+
+-async fn open_wayland_overlay(monitor: &Monitor, typewriter: bool) -> Option<Renderer> {
++async fn open_wayland_overlay(
++    monitor: &Monitor,
++    typewriter: bool,
++    omarchy: bool,
++) -> Option<Renderer> {
+     if !monitor.compositor.is_wayland() {
+         return None;
+     }
+@@ -148,7 +150,7 @@ async fn open_wayland_overlay(monitor: &Monitor, typewriter: bool) -> Option<Ren
+                 height,
+             })
+     };
+-    match Renderer::wayland(monitor.screen, target, typewriter).await {
++    match Renderer::wayland(monitor.screen, target, typewriter, omarchy).await {
+         Ok(renderer) => {
+             println!("[OVERLAY] Wayland layer ready");
+             Some(renderer)
+@@ -190,14 +192,17 @@ impl Backend {
+                     );
+                 }
+                 #[cfg(target_os = "linux")]
+-                let (monitor, portal_input) =
+-                    if compositor.uses_portal() && !opts.print_context && !opts.demo {
+-                        let opened = portal::open(opts.portal_input()).await?;
+-                        let monitor = Monitor::from_portal(compositor, &opened);
+-                        (monitor, opened.input)
+-                    } else {
+-                        (Monitor::detect_with(compositor, &monitors).await?, None)
+-                    };
++                let (monitor, portal_input) = if compositor.uses_portal()
++                    && !opts.print_context
++                    && !opts.demo
++                    && !opts.preview
++                {
++                    let opened = portal::open(opts.portal_input()).await?;
++                    let monitor = Monitor::from_portal(compositor, &opened);
++                    (monitor, opened.input)
++                } else {
++                    (Monitor::detect_with(compositor, &monitors).await?, None)
++                };
+                 #[cfg(not(target_os = "linux"))]
+                 let (monitor, portal_input) =
+                     (Monitor::detect_with(compositor, &monitors).await?, None);
+@@ -208,7 +213,8 @@ impl Backend {
+                     None
+                 };
+                 let screen = monitor.screen;
+-                let (linux, capture) = Linux::new(monitor, portal_input, typewriter);
++                let (mut linux, capture) = Linux::new(monitor, portal_input, typewriter);
++                linux.omarchy = opts.omarchy || opts.preview;
+                 let input = Input::Linux(Box::new(linux));
+                 (screen, capture, renderer, input)
+             }
+@@ -363,6 +369,17 @@ impl Backend {
+             self.capture.clear_banner();
+         }
          if is_drawing(kind) {
 +            let mut positioned;
-+            let cmd = if (cmd["tool"] == "text1" || kind.ends_with("text1"))
-+                && let Capture::Linux(monitor) = &self.capture
++            let cmd = if crate::ink::is_reply(cmd)
++                && let Input::Linux(linux) = &self.input
++                && linux.omarchy
 +            {
 +                positioned = cmd.clone();
-+                positioned["_center"] = serde_json::json!(monitor.caption_center().await);
++                positioned["_center"] = serde_json::json!(linux.caption_center().await);
 +                &positioned
 +            } else {
 +                cmd
 +            };
-             self.renderer
+             let applied = self
+                 .renderer
                  .as_ref()
-                 .context("Overlay unavailable")?
 diff --git a/src/ink.rs b/src/ink.rs
-index e2c309e..0e293a5 100644
+index 77e9dba..d584a9d 100644
 --- a/src/ink.rs
 +++ b/src/ink.rs
-@@ -16,6 +16,10 @@ use tiny_skia::{
-     PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform,
+@@ -18,6 +18,9 @@ use tiny_skia::{
  };
 
+ mod card;
 +#[cfg(target_os = "linux")]
 +#[path = "omarchy.rs"]
 +pub(crate) mod omarchy;
-+
- type Point = (f64, f64);
+ use card::{Card, intersects};
 
- struct TextEngine {
-@@ -352,6 +356,7 @@ pub enum Tone {
- pub struct Ink {
-     width: i32,
-     height: i32,
-+    raster: (u32, u32),
-     surface: Option<Pixmap>,
-     positions: HashMap<String, Point>,
-     shapes: Vec<Value>,
-@@ -394,6 +399,7 @@ impl Ink {
-         Self {
-             width: width as i32,
-             height: height as i32,
-+            raster: (width, height),
-             surface: None,
-             positions: HashMap::new(),
-             shapes: vec![],
-@@ -461,7 +467,7 @@ impl Ink {
-         let color = Color::parse(cmd["color"].as_str().unwrap_or("primary"));
-         if self.surface.is_none() {
-             self.surface = Some(
--                Pixmap::new(self.width as u32, self.height as u32)
-+                Pixmap::new(self.raster.0, self.raster.1)
-                     .context("Failed to allocate ink surface")?,
-             );
-         }
-@@ -483,7 +489,11 @@ impl Ink {
-             if tool == "eraser" {
-                 paint.blend_mode = BlendMode::Clear;
-             }
--            stroke_path(surface, &path, size as f32, &paint, Transform::identity());
-+            let transform = Transform::from_scale(
-+                self.raster.0 as f32 / self.width as f32,
-+                self.raster.1 as f32 / self.height as f32,
-+            );
-+            stroke_path(surface, &path, size as f32, &paint, transform);
-         }
-         self.positions
-             .insert(tool.to_owned(), *path.last().unwrap());
-@@ -503,7 +513,11 @@ impl Ink {
-                 blend_mode: BlendMode::SourceOver,
-                 quality: FilterQuality::Bilinear,
-             };
--            pixmap.draw_pixmap(0, 0, ink.as_ref(), &paint, scale, None);
-+            let raster_scale = Transform::from_scale(
-+                width as f32 / ink.width() as f32,
-+                height as f32 / ink.height() as f32,
-+            );
-+            pixmap.draw_pixmap(0, 0, ink.as_ref(), &paint, raster_scale, None);
-         }
-         if let Some((text, tone)) = &self.status {
-             let mut block = TextBlock::new(text, 20.0, width - 64)?;
+ type Point = (f64, f64);
 diff --git a/src/main.rs b/src/main.rs
-index 9758dc0..b3572b6 100644
+index d3aff71..3f0c269 100644
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -9,6 +9,18 @@ use freefall::{
- use std::process::ExitCode;
+@@ -11,6 +11,23 @@ use freefall::{eprint, eprintln, print, println};
+ use std::{io::IsTerminal, process::ExitCode};
 
  async fn run_async(opts: Options) -> Result<()> {
 +    if opts.preview {
@@ -512,86 +481,99 @@ index 9758dc0..b3572b6 100644
 +            "Use --mode linux for preview"
 +        );
 +        let mut backend = Backend::open(&opts).await?;
-+        backend.execute(&serde_json::json!({"type":"computer.ink","tool":"text1","points":[[0,0]],"size":26,"color":"cyan","text":"Select the parachute to open Freefall."})).await?;
++        backend
++            .execute(&serde_json::json!({
++                "type": "computer.ink", "tool": "text1", "points": [[0, 0]],
++                "size": 26, "color": "cyan", "text": "Select the parachute to open Freefall."
++            }))
++            .await?;
 +        println!("[PREVIEW]");
 +        tokio::time::sleep(std::time::Duration::from_secs(6)).await;
-+        backend.reset().await;
++        backend.reset().await?;
 +        return Ok(());
 +    }
      if opts.login {
-         return auth::login().await;
+         return auth::login_for(&opts.accounts).await;
      }
+@@ -57,8 +74,14 @@ fn run(mut opts: Options) -> Result<()> {
+         return freefall::backend::list_windows_displays();
+     }
+     opts.load_session_config()?;
++    if opts.omarchy {
++        // The panel only advertises microphone and focused-display sharing.
++        opts.set_system_audio(false);
++        opts.set_overlay(true);
++    }
+     opts.validate()?;
+     if !(opts.demo
++        || opts.preview
+         || opts.print_context
+         || opts.install_gnome_extension
+         || opts.check_update
 diff --git a/src/options.rs b/src/options.rs
-index d86f56e..f0eca1b 100644
+index 2b493e6..912f2b6 100644
 --- a/src/options.rs
 +++ b/src/options.rs
-@@ -57,6 +57,9 @@ pub struct Options {
+@@ -228,6 +228,12 @@ pub struct Options {
      /// Check local tools, display session, and account access without starting a session.
      #[arg(long, visible_alias = "doctor")]
      pub probe: bool,
-+    /// Show sample Wayland ink without opening an account or capturing a frame.
++    /// Use the Omarchy plugin's focused-display session and Wayland input.
++    #[arg(long, hide = true)]
++    pub omarchy: bool,
++    /// Show a sample Omarchy caption without signing in or capturing a frame.
 +    #[arg(long)]
 +    pub preview: bool,
-     /// Sign in with Codex and verify credentials without starting a session.
+     /// Sign in with ChatGPT (browser OAuth or device code) and verify credentials without starting a session.
      #[arg(long, conflicts_with_all = ["probe", "demo", "bar", "install_gnome_extension"])]
      pub login: bool,
-@@ -167,7 +170,7 @@ impl Options {
-     }
+@@ -856,6 +862,8 @@ impl Options {
 
-     pub fn load_session_config(&mut self) -> Result<()> {
--        if self.login || self.probe || self.demo || self.install_gnome_extension {
-+        if self.login || self.probe || self.demo || self.install_gnome_extension || self.preview {
-             return Ok(());
-         }
-         let default = default_config_dir().map(|dir| dir.join("freefall").join("session.json"));
+     fn load_session_config_from(&mut self, config_dir: Option<&Path>) -> Result<()> {
+         if self.login
++            || self.preview
++            || (self.omarchy && self.mode == Mode::Sandbox)
+             || self.probe
+             || self.install_gnome_extension
+             || self.check_update
 diff --git a/src/overlay.rs b/src/overlay.rs
-index bd3500d..a772061 100644
+index e1d48a0..4ed0061 100644
 --- a/src/overlay.rs
 +++ b/src/overlay.rs
-@@ -15,7 +15,7 @@ pub enum OutputTarget {
+@@ -87,7 +87,7 @@ pub(crate) fn reconcile_windows_overlay_rect(
  }
 
  #[cfg(target_os = "linux")]
--pub use linux::{Overlay, layer_shell_version};
-+pub use linux::{Overlay, wayland_capabilities};
+-pub use linux::{Overlay, WaylandOutputs, layer_shell_version};
++pub use linux::{Overlay, WaylandOutputs, layer_shell_version, wayland_capabilities};
 
  #[cfg(windows)]
  pub use windows_overlay::WinOverlay;
-@@ -29,8 +29,7 @@ mod linux {
-     };
-
-     use anyhow::{Context as _, Result, anyhow, ensure};
--    use tiny_skia::Pixmap;
--    use tokio::{io::unix::AsyncFd, sync::mpsc};
-+    use tokio::{io::unix::AsyncFd, sync::mpsc, time::Instant};
-     use wayland_client::{
-         Connection, Dispatch, EventQueue, QueueHandle,
-         backend::WaylandError,
-@@ -66,11 +65,7 @@ mod linux {
-     };
+@@ -144,7 +144,7 @@ mod linux {
 
      use super::OutputTarget;
--    use crate::{
--        ink::{Ink, pixmap_to_bgra},
--        protocol::Screen,
--        renderer::Request,
--    };
-+    use crate::{ink::omarchy::WaylandInk, protocol::Screen, renderer::Request};
-
-     #[derive(Clone, Debug)]
-     struct OutputInfo {
-@@ -272,18 +267,23 @@ mod linux {
-         viewport: Option<WpViewport>,
+     use crate::{
+-        ink::{Ink, View, pixmap_to_bgra_in_place},
++        ink::{Ink, View, omarchy::Captions, pixmap_to_bgra_in_place},
+         protocol::Screen,
+         renderer::Request,
+     };
+@@ -429,6 +429,7 @@ mod linux {
          fractional: Option<WpFractionalScaleV1>,
          shm: WlShm,
--        ink: Ink,
-+        ink: WaylandInk,
-+        next_frame: Option<Instant>,
+         ink: Ink,
++        captions: Option<Captions>,
+         visible: bool,
+         view: Option<View>,
+         next_frame: Option<Instant>,
+@@ -436,14 +437,21 @@ mod linux {
      }
 
--    pub fn layer_shell_version() -> Result<u32> {
-+    // A read-only registry probe. Do not create virtual input devices
-+    // until a live session actually needs one.
+     pub fn layer_shell_version() -> Result<u32> {
++        wayland_capabilities()?[0].context("Compositor does not advertise wlr-layer-shell")
++    }
++
++    // Inspect the registry without creating a keyboard or pointer during a probe.
 +    pub fn wayland_capabilities() -> Result<[Option<u32>; 3]> {
          let conn = Connection::connect_to_env()?;
          let (globals, _) = registry_queue_init::<State>(&conn)?;
@@ -611,381 +593,283 @@ index bd3500d..a772061 100644
 +        }))
      }
 
-     impl Overlay {
-@@ -372,6 +372,8 @@ mod linux {
+     fn next_animation_deadline(previous: Option<Instant>, now: Instant, end: Instant) -> Instant {
+@@ -530,6 +538,7 @@ mod linux {
+             view: Option<View>,
+             visible: bool,
+             typewriter: bool,
++            omarchy: bool,
+         ) -> Result<Self> {
+             let conn = Connection::connect_to_env()?;
+             let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
+@@ -585,6 +594,9 @@ mod linux {
              while !state.resized && !state.closed {
                  queue.blocking_dispatch(&mut state)?;
              }
-+            let density = f64::from(state.scale_120) / 120.0;
-+            let ink = WaylandInk::new(screen, state.dimensions, density);
++            let captions = omarchy.then(|| {
++                Captions::new(screen, state.dimensions, f64::from(state.scale_120) / 120.)
++            });
              let mut overlay = Self {
                  conn,
                  queue,
-@@ -381,7 +383,8 @@ mod linux {
-                 viewport,
+@@ -595,6 +607,7 @@ mod linux {
                  fractional,
                  shm,
--                ink: Ink::new(screen.width, screen.height),
-+                ink,
-+                next_frame: None,
-             };
-             overlay.redraw()?;
-             overlay.queue.roundtrip(&mut overlay.state)?;
-@@ -408,11 +411,11 @@ mod linux {
+                 ink: Ink::with_typewriter(screen.width, screen.height, typewriter),
++                captions,
+                 visible,
+                 view,
+                 next_frame: None,
+@@ -632,16 +645,32 @@ mod linux {
                  "Invalid scaled overlay dimensions"
              );
              let (w, h) = (buf_w as i32, buf_h as i32);
--            let mut pixmap =
--                Pixmap::new(buf_w, buf_h).context("Failed to allocate overlay buffer")?;
--            self.ink.paint(&mut pixmap, w, h)?;
--            let data = pixmap_to_bgra(&pixmap);
--            let stride = w * 4;
-+            // Use Freefall's own fractional-scale buffer and frame deadlines.
-+            self.next_frame = self.ink.delay().map(|delay| Instant::now() + delay);
-+            let image = self.ink.frame((logical_w, logical_h), (w, h))?;
-+            let stride = image.stride();
-+            let data = image.take_data()?;
-             let mut file = match env::var_os("XDG_RUNTIME_DIR") {
-                 Some(dir) => tempfile::tempfile_in(dir)?,
-                 None => tempfile::tempfile()?,
-@@ -447,15 +450,24 @@ mod linux {
+-            let (file, next_frame) = render_frame(
+-                &self.ink,
+-                &mut self.scratch,
+-                visible,
+-                self.view,
+-                self.next_frame,
+-                buf_w,
+-                buf_h,
+-                Instant::now(),
+-            )?;
++            if let Some(captions) = &mut self.captions {
++                captions.tick();
++            }
++            let (file, next_frame) = if visible
++                && let Some(captions) = &mut self.captions
++                && captions.delay().is_some()
++            {
++                let image = captions.frame(&self.ink, (logical_w, logical_h), (w, h))?;
++                let file = match env::var_os("XDG_RUNTIME_DIR") {
++                    Some(dir) => tempfile::tempfile_in(dir)?,
++                    None => tempfile::tempfile()?,
++                };
++                write_animated_frame(&file, &image.take_data()?)?;
++                (file, captions.delay().map(|delay| Instant::now() + delay))
++            } else {
++                render_frame(
++                    &self.ink,
++                    &mut self.scratch,
++                    visible,
++                    self.view,
++                    self.next_frame,
++                    buf_w,
++                    buf_h,
++                    Instant::now(),
++                )?
++            };
+             let stride = w * 4;
+             let q = self.queue.handle();
+             let pool = self.shm.create_pool(file.as_fd(), stride * h, &q, ());
+@@ -671,6 +700,7 @@ mod linux {
+                     self.view,
+                     self.visible,
+                     self.ink.typewriter_enabled(),
++                    self.captions.is_some(),
+                 ) {
+                     Ok(next) => {
+                         self = next;
+@@ -702,9 +732,9 @@ mod linux {
                  let Some(read) = self.queue.prepare_read() else {
                      continue;
                  };
-+                let deadline = self.next_frame;
+-                let next_frame = self
+-                    .next_frame
+-                    .filter(|_| self.visible && self.ink.typewriter_enabled());
++                let next_frame = self.next_frame.filter(|_| {
++                    self.visible && (self.captions.is_some() || self.ink.typewriter_enabled())
++                });
                  tokio::select! {
-                     ready = socket.readable() => {
-                         let mut ready = ready?;
-                         match read.read() {
-+                            // The libwayland backend can report a drained socket as
-+                            // zero events instead of WouldBlock. Both must re-arm Tokio.
-+                            Ok(0) => ready.clear_ready(),
-                             Ok(_) => {}
-                             Err(WaylandError::Io(e)) if e.kind()==ErrorKind::WouldBlock => ready.clear_ready(),
-                             Err(e) => return Err(e.into()),
-                         }
-                     }
-+                    _ = tokio::time::sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
-+                        drop(read);
-+                        self.ink.tick();
-+                        self.redraw()?;
-+                    }
-                     request = requests.recv() => {
+                     _ = async { tokio::time::sleep_until(next_frame.unwrap().into()).await }, if next_frame.is_some() => {
                          drop(read);
-                         match request {
-@@ -465,8 +477,7 @@ mod linux {
+@@ -740,15 +770,26 @@ mod linux {
+                                 let _ = reply.send(result);
+                             }
+                             Some(Request::Apply(cmd,reply)) => {
+-                                let result = self.ink.apply(&cmd).and_then(|cleared| self.redraw_ink().map(|_| crate::renderer::Applied { cleared, step: 0 }));
++                                let applied = match &mut self.captions {
++                                    Some(captions) => captions.apply(&mut self.ink, &cmd),
++                                    None => self.ink.apply(&cmd),
++                                };
++                                let result = applied.and_then(|cleared| self.redraw_ink().map(|_| crate::renderer::Applied { cleared, step: 0 }));
                                  let _ = reply.send(result);
                              }
                              Some(Request::Status(text,tone,reply)) => {
--                                self.ink.set_status(text,tone);
--                                let _ = reply.send(self.redraw());
-+                                let _ = reply.send(self.ink.caption(&text, tone).and_then(|_| self.redraw()));
+-                                self.ink.set_status(text,tone.tone());
+-                                let _ = reply.send(self.redraw_ink());
++                                let status = match &mut self.captions {
++                                    Some(captions) => captions.status(&text, tone),
++                                    None => {
++                                        self.ink.set_status(text, tone.tone());
++                                        Ok(())
++                                    }
++                                };
++                                let _ = reply.send(status.and_then(|_| self.redraw_ink()));
                              }
                              Some(Request::Reset(reply)) => {
                                  self.ink.reset();
++                                if let Some(captions) = &mut self.captions { captions.reset(); }
+                                 self.next_frame = None;
+                                 self.scratch = None;
+                                 let was_visible = self.visible;
 diff --git a/src/protocol.rs b/src/protocol.rs
-index 02f5b5f..3e2a2bf 100644
+index 9515adf..acdcce9 100644
 --- a/src/protocol.rs
 +++ b/src/protocol.rs
-@@ -76,7 +76,10 @@ impl Screen {
-         });
-         if self.ink {
-             computer["drawing"] = json!({"supported":["ink","annotations.clear"]});
--            context.push_str(" Enabled drawing tools: pen, pen2, pen3, pen4, pen5, pen6, pen7, text1, eraser. Use pen for outlines and boxes, and text1 for visible labels. Answer spoken or typed questions on screen with a brief, readable text1 ink reply. Leave room for the reply and keep it visible until the next request.");
-+            context.push_str(" Enabled drawing tools: pen, pen2, pen3, pen4, pen5, pen6, pen7, text1, eraser. Use pen for outlines and boxes, and text1 for visible labels. Answer spoken or typed questions on screen with a brief, readable text1 ink reply. Leave room for the reply.");
-+            if opts.mode == Mode::Linux {
-+                context.push_str(" For general answers use a single text1 label at 0,0. It will be centered just below the top bar and fade automatically. For subject-specific answers place text near the subject in clear space at y > 20, avoiding controls and important content. Leave a margin for a soft white halo. If the top is busy, choose clear space elsewhere. Use one concise label per answer, with arrows and boxes where useful.");
-+            }
+@@ -152,7 +152,9 @@ impl Screen {
+             if x11_replies {
+                 context.push_str(" For diagram labels and callouts, start the text1 text with '@label ' and supply a point at the target. Draw each box as a closed pen stroke first, then place its short label inside. Omit the prefix for ordinary floating replies.");
+             }
+-            if !directed {
++            if opts.omarchy && opts.mode == Mode::Linux && !directed {
++                context.push_str(" Answer questions with one concise text1 label at 0,0. It appears below the top bar and fades automatically. For labels describing a specific item, use a point near that item with y > 20 and leave room for a white halo.");
++            } else if !directed {
+                 context.push_str(" Answer spoken or typed questions on screen with a brief, readable text1 ink reply. Leave room for the reply and keep it visible until the next request.");
+             }
              if opts.has_local_actions() {
-                 opts.actions.describe(&mut context);
-             } else {
-@@ -194,6 +197,8 @@ pub async fn probe() -> Result<()> {
-         env::consts::ARCH
-     );
-
-+    #[cfg(not(windows))]
-+    let hyprland = env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty());
-     #[cfg(not(windows))]
-     {
-         let xdg_session_type = env::var("XDG_SESSION_TYPE").ok().filter(|v| !v.is_empty());
-@@ -203,7 +208,6 @@ pub async fn probe() -> Result<()> {
-         let desktop_session = env::var("DESKTOP_SESSION").ok().filter(|v| !v.is_empty());
-         let wayland_display = env::var("WAYLAND_DISPLAY").ok().filter(|v| !v.is_empty());
-         let display = env::var("DISPLAY").ok().filter(|v| !v.is_empty());
--        let hyprland = env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty());
-         let sway = env::var_os("SWAYSOCK").is_some_and(|v| !v.is_empty());
-         let display_mode = detect_display_mode(
-             xdg_session_type.as_deref(),
-@@ -254,15 +258,22 @@ pub async fn probe() -> Result<()> {
+@@ -806,10 +808,32 @@ pub(crate) async fn probe_report_for(
          if wayland_display.is_some() {
              let (tx, rx) = tokio::sync::oneshot::channel();
              std::thread::spawn(move || {
 -                let _ = tx.send(crate::overlay::layer_shell_version());
 +                let _ = tx.send(crate::overlay::wayland_capabilities());
              });
--            let layer = match tokio::time::timeout(Duration::from_secs(2), rx).await {
--                Ok(Ok(Ok(v))) => format!("supported (v{v})"),
--                Ok(Ok(Err(e))) => format!("unavailable ({e:#})"),
--                Ok(Err(_)) => "probe failed".into(),
--                Err(_) => "compositor timed out".into(),
--            };
--            println!("  {:28}: {layer}", "wlr-layer-shell");
-+            match tokio::time::timeout(Duration::from_secs(2), rx).await {
-+                Ok(Ok(Ok(versions))) => {
-+                    let names = ["wlr-layer-shell", "virtual keyboard", "virtual pointer"];
-+                    for (name, version) in names.into_iter().zip(versions) {
-+                        match version {
-+                            Some(v) => println!("  {name:28}: advertised (v{v})"),
-+                            None => println!("  {name:28}: unavailable"),
+             let (layer, layer_sev) = match tokio::time::timeout(Duration::from_secs(2), rx).await {
+-                Ok(Ok(Ok(v))) => (format!("supported (v{v})"), ProbeSeverity::Ok),
++                Ok(Ok(Ok([layer, keyboard, pointer]))) => {
++                    if compositor == Compositor::Hyprland {
++                        for (name, version) in
++                            [("virtual keyboard", keyboard), ("virtual pointer", pointer)]
++                        {
++                            sys_checks.push(match version {
++                                Some(v) => ProbeCheck::new(
++                                    name,
++                                    format!("supported (v{v})"),
++                                    ProbeSeverity::Ok,
++                                ),
++                                None => ProbeCheck::new(name, "unavailable", ProbeSeverity::Warn),
++                            });
 +                        }
 +                    }
++                    match layer {
++                        Some(v) => (format!("supported (v{v})"), ProbeSeverity::Ok),
++                        None if compositor == Compositor::GnomeWayland => {
++                            ("unavailable".into(), ProbeSeverity::Info)
++                        }
++                        None => ("unavailable".into(), ProbeSeverity::Warn),
++                    }
 +                }
-+                Ok(Ok(Err(e))) => println!("  {:28}: unavailable ({e:#})", "Wayland protocols"),
-+                Ok(Err(_)) => println!("  {:28}: probe failed", "Wayland protocols"),
-+                Err(_) => println!("  {:28}: timed out", "Wayland protocols"),
-+            }
-             let portals = crate::backend::portal::probe_portals().await;
-             println!("  {:28}: {}", "portal ScreenCast", portals.screencast);
-             println!(
-@@ -311,20 +322,24 @@ pub async fn probe() -> Result<()> {
-
-     println!("[Tools]");
-     #[cfg(not(windows))]
--    let tools: &[&str] = &[
--        "grim",
--        "hyprctl",
--        "ydotool",
--        "wtype",
--        "xdotool",
--        "dms",
--        "fuzzel",
--        "adb",
--        "pacat",
--        "espeak-ng",
--        "codex",
--        "chrome",
--    ];
-+    let tools: &[&str] = if hyprland {
-+        &["grim", "hyprctl", "wtype", "pacat", "codex"]
-+    } else {
-+        &[
-+            "grim",
-+            "hyprctl",
-+            "ydotool",
-+            "wtype",
-+            "xdotool",
-+            "dms",
-+            "fuzzel",
-+            "adb",
-+            "pacat",
-+            "espeak-ng",
-+            "codex",
-+            "chrome",
-+        ]
-+    };
-     #[cfg(windows)]
-     let tools: &[&str] = &["adb", "powershell", "codex", "chrome"];
-     for tool in tools {
-@@ -339,15 +354,18 @@ pub async fn probe() -> Result<()> {
-         );
-     }
-     #[cfg(not(windows))]
--    println!(
--        "  {:16}: {}",
--        "YDOTOOL_SOCKET",
--        ydotool_socket()
--            .as_deref()
--            .unwrap_or(Path::new("(none)"))
--            .display()
--    );
--
-+    if hyprland {
-+        println!("  {:16}: freefall-wayland + hyprctl + wtype", "input");
-+    } else {
-+        println!(
-+            "  {:16}: {}",
-+            "YDOTOOL_SOCKET",
-+            ydotool_socket()
-+                .as_deref()
-+                .unwrap_or(Path::new("(none)"))
-+                .display()
-+        );
-+    }
-     println!("[Account]");
-     let creds = match auth::resolve().await {
-         Ok(creds) => creds,
-diff --git a/src/session.rs b/src/session.rs
-index 81ff880..23d5558 100644
---- a/src/session.rs
-+++ b/src/session.rs
-@@ -276,6 +276,12 @@ impl Session<'_> {
-                         tone: Tone::Info,
-                     });
-                 }
-+                // The interactive Linux overlay shows only actionable outcomes.
-+                // Keep existing captions intact while Skydive performs its check.
-+                "computer.safety.started" | "computer.safety.finished"
-+                    if self.opts.mode == crate::options::Mode::Linux
-+                        && self.opts.interactive
-+                        && event["outcome"] != "blocked" => {}
-                 "computer.safety.started" => {
-                     backend.status("Safety check…", Tone::Warning).await;
-                     self.notify(SessionEvent::Status {
-@@ -284,8 +290,14 @@ impl Session<'_> {
-                     });
-                 }
-                 "computer.safety.finished" if event["outcome"] == "blocked" => {
--                    let why = event["explanation"].as_str().unwrap_or("Action blocked");
--                    let text = format!("Blocked: {why}");
-+                    let text = event["explanation"]
-+                        .as_str()
-+                        .map(str::trim)
-+                        .filter(|why| !why.is_empty())
-+                        .map_or_else(
-+                            || "Action blocked".to_owned(),
-+                            |why| format!("Blocked — {why}"),
-+                        );
-                     backend.status(&text, Tone::Error).await;
-                     self.notify(SessionEvent::Status {
-                         text,
-@@ -522,6 +534,44 @@ mod tests {
-         Ok(())
+                 Ok(Ok(Err(e))) => (
+                     format!("unavailable ({e:#})"),
+                     if compositor == Compositor::GnomeWayland {
+diff --git a/src/renderer.rs b/src/renderer.rs
+index adb73e4..8a90a74 100644
+--- a/src/renderer.rs
++++ b/src/renderer.rs
+@@ -171,8 +171,9 @@ impl Renderer {
+         screen: Screen,
+         target: Option<OutputTarget>,
+         typewriter: bool,
++        omarchy: bool,
+     ) -> Result<Self> {
+-        Self::wayland_view(screen, target, None, typewriter).await
++        Self::wayland_view(screen, target, None, typewriter, omarchy).await
      }
 
-+    #[tokio::test]
-+    async fn interactive_linux_only_shows_blocked_safety_results() -> Result<()> {
-+        let opts = Options::parse_from(["freefall", "--mode", "linux", "--interactive"]);
-+        let trace = Trace::default();
-+        let mut backend = Backend::open(&Options::parse_from(["freefall"])).await?;
-+        let (session, _, _) = pair(&opts, &trace);
-+        let (observer, mut events) = mpsc::unbounded_channel();
-+        let session = session.with_observer(observer);
-+        let (tx, rx) = mpsc::channel(8);
-+        for event in [
-+            json!({"type":"computer.label.updated","title":"Looking up the app"}),
-+            json!({"type":"computer.safety.started"}),
-+            json!({"type":"computer.safety.finished","outcome":"allowed"}),
-+            json!({"type":"computer.safety.started"}),
-+            json!({"type":"computer.safety.finished","outcome":"blocked","explanation":"  Example reason  "}),
-+            json!({"type":"computer.safety.finished","outcome":"blocked"}),
-+            json!({"type":"computer.safety.finished","outcome":"blocked","explanation":"  "}),
-+        ] {
-+            tx.send(event).await?;
-+        }
-+        drop(tx);
-+        session.commands(&mut backend, rx).await?;
-+        assert!(
-+            matches!(events.try_recv()?, SessionEvent::Status { text, tone: Tone::Info } if text == "Looking up the app")
-+        );
-+        for expected in [
-+            "Blocked — Example reason",
-+            "Action blocked",
-+            "Action blocked",
-+        ] {
-+            assert!(
-+                matches!(events.try_recv()?, SessionEvent::Status { text, tone: Tone::Error } if text == expected)
-+            );
-+        }
-+        assert!(events.is_empty());
-+        Ok(())
-+    }
-+
-     #[tokio::test]
-     async fn only_unique_ready_commands_receive_ordered_results() -> Result<()> {
-         let opts = Options::parse_from(["freefall"]);
+     /// One layer surface per output, each showing its part of the shared video.
+@@ -191,6 +192,7 @@ impl Renderer {
+                     Some(OutputTarget::Name(name.clone())),
+                     Some(view),
+                     typewriter,
++                    false,
+                 )
+                 .await
+                 .with_context(|| format!("Overlay on {name}"))?,
+@@ -265,6 +267,7 @@ impl Renderer {
+         target: Option<OutputTarget>,
+         view: Option<View>,
+         typewriter: bool,
++        omarchy: bool,
+     ) -> Result<Self> {
+         let (renderer, requests) = Self::channel();
+         let (started, ready) = oneshot::channel();
+@@ -272,8 +275,14 @@ impl Renderer {
+         thread::Builder::new()
+             .name("overlay".into())
+             .spawn(move || {
+-                match crate::overlay::Overlay::open(screen, target.as_ref(), view, true, typewriter)
+-                {
++                match crate::overlay::Overlay::open(
++                    screen,
++                    target.as_ref(),
++                    view,
++                    true,
++                    typewriter,
++                    omarchy,
++                ) {
+                     Ok(overlay) => {
+                         if started.send(Ok(())).is_ok()
+                             && let Err(e) = runtime.block_on(overlay.run(screen, requests))
+@@ -297,6 +306,7 @@ impl Renderer {
+         _screen: Screen,
+         _target: Option<OutputTarget>,
+         _typewriter: bool,
++        _omarchy: bool,
+     ) -> Result<Self> {
+         bail!("Wayland overlay is only supported on Linux")
+     }
 diff --git a/tests/input.rs b/tests/input.rs
-index 87d3110..86929d1 100644
+index c353965..4eeeb1e 100644
 --- a/tests/input.rs
 +++ b/tests/input.rs
-@@ -264,20 +264,25 @@ async fn local_actions() -> Result<()> {
-     Ok(())
+@@ -924,6 +924,48 @@ fn failed_super_shortcut_releases_ydotool_holds() -> Result<()> {
+     })
  }
 
--#[test]
--fn hyprland_super_shortcuts_use_physical_keys() -> Result<()> {
--    isolated("hyprland_super_shortcuts_use_physical_keys", async {
--        fs::write(
--            "freefall-wayland",
--            r#"#!/bin/sh
-+fn mock_wayland() -> Result<()> {
-+    fs::write(
-+        "freefall-wayland",
-+        r#"#!/bin/sh
- echo ready
- while IFS= read -r packet; do
-     echo "$packet" >> packets
-     echo ok
- done
- "#,
--        )?;
--        fs::set_permissions("freefall-wayland", fs::Permissions::from_mode(0o700))?;
-+    )?;
-+    fs::set_permissions("freefall-wayland", fs::Permissions::from_mode(0o700))?;
-+    Ok(())
++#[test]
++fn omarchy_uses_scoped_input_and_dock() -> Result<()> {
++    isolated("omarchy_uses_scoped_input_and_dock", async {
++        let mut opts = linux_options();
++        opts.omarchy = true;
++        wayland_worker()?;
++        fs::copy("hyprctl", "omarchy-shell")?;
++        let mut desktop = Backend::open(&opts).await?;
++        for cmd in [
++            json!({"type":"computer.click","x":20,"y":30}),
++            json!({"type":"computer.hotkey","keys":["ctrl","l"]}),
++            json!({"type":"computer.hotkey","name":"spotlight"}),
++        ] {
++            desktop.execute(&cmd).await?;
++        }
++        desktop.reset().await?;
++        assert_eq!(fs::read_to_string("output")?, "--output DP-1\n");
++        assert_eq!(
++            wayland_packets()?,
++            [
++                json!({"op":"move","x":20,"y":30,"width":1720,"height":720,"transform":"Normal"}),
++                json!({"op":"button","code":272,"down":true}),
++                json!({"op":"button","code":272,"down":false}),
++                json!({"op":"press","code":38,"mods":4}),
++            ]
++        );
++        // A failed helper must not silently switch to global input.
++        fs::write("fail-start", "")?;
++        let mut fresh = Backend::open(&opts).await?;
++        assert!(
++            fresh
++                .execute(&json!({"type":"computer.click"}))
++                .await
++                .is_err()
++        );
++        let calls = fs::read_to_string("calls")?;
++        assert!(calls.contains("omarchy-shell omarchy.dock apps"));
++        assert!(!calls.contains("ydotool"));
++        Ok(())
++    })
 +}
 +
-+#[test]
-+fn hyprland_super_shortcuts_use_physical_keys() -> Result<()> {
-+    isolated("hyprland_super_shortcuts_use_physical_keys", async {
-+        mock_wayland()?;
-         let opts = Options::parse_from(["freefall", "--mode", "linux", "--no-overlay"]);
-         let mut desktop = Backend::open(&opts).await?;
-         for cmd in [
-@@ -300,7 +305,9 @@ done
-         assert_eq!(
-             packets,
-             [
-+                json!({"op":"modifiers","mods":64}),
-                 json!({"op":"press","mods":64,"code":4}),
-+                json!({"op":"modifiers","mods":0}),
-                 json!({"op":"press","mods":65,"code":28}),
-                 json!({"op":"press","mods":72,"code":20}),
-                 json!({"op":"press","mods":76,"code":88}),
-@@ -318,6 +325,7 @@ fn hyprland_input_and_cancellation() -> Result<()> {
- }
-
- async fn hyprland() -> Result<()> {
-+    mock_wayland()?;
-     let opts = Options::parse_from(["freefall", "--mode", "linux", "--no-overlay"]);
-     let mut desktop = Backend::open(&opts).await?;
-     for (x, y) in [(550, 330), (25, 40), (50, 90)] {
-@@ -347,6 +355,9 @@ async fn hyprland() -> Result<()> {
-         .execute(&json!({"type":"computer.hold","key":"ctrl"}))
-         .await?;
-     assert_eq!(desktop.modifiers(), ["ctrl"]);
-+    desktop
-+        .execute(&json!({"type":"computer.scroll","delta_y":-80}))
-+        .await?;
-     desktop
-         .execute(&json!({"type":"computer.press","character":"l"}))
-         .await?;
-@@ -368,8 +379,26 @@ async fn hyprland() -> Result<()> {
-     desktop.reset().await;
-     let calls = fs::read_to_string("calls")?;
-     assert!(calls.contains("dms ipc call launcher open\ndms ipc call island status"));
--    assert!(calls.contains("ydotool key 29:1 38:1 38:0 29:0"));
--    assert!(calls.contains("wtype -s 45 -- echo hi\nydotool key 28:1 28:0\nydotool key 15:1 15:0"));
--    assert!(calls.ends_with("ydotool click 0x40\nwtype -s 45 -- first\nydotool click 0x80\n"));
-+    assert!(!calls.contains("ydotool"), "{calls}");
-+    assert!(calls.contains("wtype -s 45 -- echo hi"));
-+    assert!(calls.ends_with("wtype -s 45 -- first\n"));
-+    let packets = fs::read_to_string("packets")?
-+        .lines()
-+        .map(serde_json::from_str)
-+        .collect::<serde_json::Result<Vec<serde_json::Value>>>()?;
-+    assert_eq!(
-+        packets,
-+        [
-+            json!({"op":"press","mods":0,"code":28}),
-+            json!({"op":"modifiers","mods":4}),
-+            json!({"op":"scroll","dx":0,"dy":2}),
-+            json!({"op":"press","mods":4,"code":38}),
-+            json!({"op":"modifiers","mods":0}),
-+            json!({"op":"press","mods":0,"code":28}),
-+            json!({"op":"press","mods":0,"code":15}),
-+            json!({"op":"button","code":272,"down":true}),
-+            json!({"op":"button","code":272,"down":false}),
-+        ]
-+    );
-     Ok(())
- }
+ #[test]
+ fn hyprland_without_ydotoold() -> Result<()> {
+     isolated("hyprland_without_ydotoold", async {

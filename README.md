@@ -30,7 +30,7 @@ For the optional listener, also install `vosk-api json-c webrtc-audio-processing
 
 Enabling the plugin adds the parachute to the bar, registers **Super + D** if free and installs the Freefall launcher and `omarchy-freefall-plugin` command. No separate install script is needed.
 
-**First start** downloads the [pinned Freefall revision](FREEFALL_REVISION), applies the Omarchy patch, then builds and tests three binaries in `~/.local/share/omarchy-freefall-plugin/bin`. Setup can take several minutes. **Start again once it finishes.** Setup itself doesn’t share your screen or mic.
+**First start** downloads [Freefall v0.13.3](https://github.com/colonelpanic8/freefall/releases/tag/v0.13.3) at the [pinned commit](FREEFALL_REVISION), applies the Omarchy patch, then builds and tests three binaries in `~/.local/share/omarchy-freefall-plugin/bin`. Setup can take several minutes. **Start again once it finishes.** Setup itself doesn’t share your screen or mic.
 
 ## Use
 
@@ -58,12 +58,16 @@ The listener processes the default mic locally without saving audio. It pauses d
 
 ## Update or remove
 
+If you already have the plugin, these commands preserve your shortcut, wake phrase and sensitivity settings.
+
 ```sh
 omarchy plugin update omarchy-freefall-plugin
 omarchy-freefall-plugin --update
 ```
 
-The second command builds the pinned Freefall revision ahead of time. Use `--revision` to see the installed commit or `--probe` to check desktop support and account access.
+The second command builds the pinned Freefall revision ahead of time. If you skip it, the next start builds Freefall and you can start voice control once setup finishes. Use `omarchy-freefall-plugin --revision` to see the installed commit.
+
+An older Linux client could pass `--probe` and still get **HTTP 403** when starting a session. Freefall v0.13.2 fixes the [Linux client identification issue](https://github.com/colonelpanic8/freefall/pull/74). The probe checks account and desktop support. It doesn’t start a Skydive session.
 
 ```sh
 omarchy plugin remove omarchy-freefall-plugin

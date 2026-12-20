@@ -56,6 +56,7 @@ class Service(unittest.TestCase):
                 "omarchy-freefall-plugin": """
                     test ! -e "$HOME/listening" || exit 14
                     echo "$@" >>"$HOME/starts"
+                    if [[ $(wc -l <"$HOME/starts") == 4 ]]; then exit 77; fi
                     touch "$HOME/live"
                     trap 'rm -f "$HOME/live"' EXIT
                     trap 'exit 15' TERM
@@ -80,7 +81,7 @@ class Service(unittest.TestCase):
             self.assertIn("LIFECYCLE_OK", result.stdout, result.stdout[-1800:])
             self.assertEqual(
                 (home / "starts").read_text().splitlines(),
-                ["--bar", "--bar", "--bar"],
+                ["--bar"] * 4,
             )
             self.assertEqual(
                 (home / "heard").read_text().splitlines(),

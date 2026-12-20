@@ -1,7 +1,7 @@
 // Keep Freefall's drawing commands in video coordinates. Only transient labels
 // use Pango. Cache the static ink so typing a letter never rerasterizes a pen.
-use super::{Color, Ink, Point, Tone, pixmap_to_bgra, points};
-use crate::protocol::Screen;
+use super::{Color, Ink, Point, Tone, is_reply, pixmap_to_bgra_in_place, points};
+use crate::{protocol::Screen, renderer::StatusKind};
 use anyhow::{Context as _, Result, ensure};
 use cairo::{Context, Format, ImageSurface, LineCap, LineJoin};
 use pangocairo::{
@@ -12,21 +12,21 @@ use serde_json::Value;
 use std::{fs, path::PathBuf, time::Duration};
 use tiny_skia::Pixmap;
 
-pub(crate) struct WaylandInk {
-    base: Ink,
+pub(crate) struct Captions {
+    video: (u32, u32),
     background: Option<ImageSurface>,
     theme: Theme,
     typing: Option<Lettering>,
 }
 
-impl WaylandInk {
+impl Captions {
     pub fn new(screen: Screen, size: (u32, u32), density: f64) -> Self {
         let scale = (
             f64::from(size.0) / f64::from(screen.width),
             f64::from(size.1) / f64::from(screen.height),
         );
         Self {
-            base: Ink::new(screen.width, screen.height),
+            video: (screen.width, screen.height),
             background: None,
             theme: Theme::load(scale, density),
             typing: None,
@@ -34,7 +34,6 @@ impl WaylandInk {
     }
 
     pub fn reset(&mut self) {
-        self.base.reset();
         self.background = None;
         self.typing = None;
     }
@@ -63,14 +62,29 @@ impl WaylandInk {
         self.theme.lettering(
             &cr,
             at,
-            (self.base.width as f64, self.base.height as f64),
+            (f64::from(self.video.0), f64::from(self.video.1)),
             text,
             size,
             mark,
         )
     }
 
-    pub fn caption(&mut self, text: &str, tone: Tone) -> Result<()> {
+    pub fn status(&mut self, text: &str, kind: StatusKind) -> Result<()> {
+        match kind {
+            StatusKind::SafetyCheck | StatusKind::SafetyFinished => Ok(()),
+            StatusKind::SafetyBlocked => {
+                let why = text.strip_prefix("Blocked: ").unwrap_or(text).trim();
+                if why.is_empty() || why == "Action blocked" {
+                    self.caption("Action blocked", Tone::Error)
+                } else {
+                    self.caption(&format!("Blocked — {why}"), Tone::Error)
+                }
+            }
+            StatusKind::Message(tone) => self.caption(text, tone),
+        }
+    }
+
+    fn caption(&mut self, text: &str, tone: Tone) -> Result<()> {
         // A routine label update or empty label must not immediately erase a block.
         if matches!(tone, Tone::Info)
             && self
@@ -92,7 +106,7 @@ impl WaylandInk {
             Tone::Error => Some(Color::parse("red")),
         };
         let mut line = self.lettering(
-            (self.base.width as f64 / 2., 0.),
+            (f64::from(self.video.0) / 2., 0.),
             &text.chars().take(500).collect::<String>(),
             23.,
             mark,
@@ -108,30 +122,26 @@ impl WaylandInk {
         Ok(())
     }
 
-    pub fn apply(&mut self, cmd: &Value) -> Result<()> {
-        let kind = cmd["type"].as_str().unwrap_or_default().rsplit('.').next();
-        if kind == Some("clear") {
-            self.reset();
-            return Ok(());
-        }
-        if !(kind == Some("ink") && cmd["tool"] == "text1"
-            || kind == Some("text1") && cmd["points"].is_array())
-        {
+    pub fn apply(&mut self, ink: &mut Ink, cmd: &Value) -> Result<bool> {
+        if !is_reply(cmd) {
             self.background = None;
-            return self.base.apply(cmd);
+            if cmd["type"].as_str().and_then(|s| s.rsplit('.').next()) == Some("clear") {
+                self.reset();
+            }
+            return ink.apply(cmd);
         }
         let size = cmd["size"].as_f64().unwrap_or(26.);
         ensure!(
-            size > 0. && size <= 2. * f64::from(self.base.width.max(self.base.height)),
+            size > 0. && size <= 2. * f64::from(self.video.0.max(self.video.1)),
             "Invalid ink size"
         );
-        let path = points(&cmd["points"], self.base.positions.get("text1").copied())?;
+        let path = points(&cmd["points"], ink.positions.get("text1").copied())?;
         let text = cmd["text"].as_str().context("Missing ink text")?;
         let at = if path[0].1 <= 20. {
             (
                 cmd["_center"]
                     .as_f64()
-                    .unwrap_or(self.base.width as f64 / 2.),
+                    .unwrap_or(f64::from(self.video.0) / 2.),
                 0.,
             )
         } else {
@@ -139,33 +149,34 @@ impl WaylandInk {
         };
         let mark = Color::parse(cmd["color"].as_str().unwrap_or("primary"));
         self.typing = Some(self.lettering(at, text, size, Some(mark))?);
-        self.base
-            .positions
-            .insert("text1".into(), *path.last().unwrap());
-        Ok(())
+        ink.positions.insert("text1".into(), *path.last().unwrap());
+        Ok(false)
     }
 
-    pub fn frame(&mut self, logical: (u32, u32), pixels: (i32, i32)) -> Result<ImageSurface> {
+    pub fn frame(
+        &mut self,
+        ink: &Ink,
+        logical: (u32, u32),
+        pixels: (i32, i32),
+    ) -> Result<ImageSurface> {
         let (w, h) = pixels;
         let scale = (
-            f64::from(logical.0) / f64::from(self.base.width),
-            f64::from(logical.1) / f64::from(self.base.height),
+            f64::from(logical.0) / f64::from(self.video.0),
+            f64::from(logical.1) / f64::from(self.video.1),
         );
-        if self.theme.scale != scale {
+        let density = f64::from(w) / f64::from(logical.0);
+        if self.theme.scale != scale || self.theme.density != density {
             self.theme.scale = scale;
+            self.theme.density = density;
             self.background = None;
         }
-        if self.base.surface.is_none() {
-            self.base.raster = (w as u32, h as u32);
-        }
-        if self.background.is_none()
-            && (self.base.surface.is_some() || !self.base.shapes.is_empty())
-        {
+        if self.background.is_none() && !ink.is_empty() {
             let mut pixmap =
                 Pixmap::new(w as u32, h as u32).context("Failed to allocate ink layer")?;
-            self.base.paint(&mut pixmap, w, h)?;
+            ink.paint(&mut pixmap, w, h)?;
+            pixmap_to_bgra_in_place(&mut pixmap);
             self.background = Some(ImageSurface::create_for_data(
-                pixmap_to_bgra(&pixmap),
+                pixmap.take(),
                 Format::ARgb32,
                 w,
                 h,
@@ -508,9 +519,9 @@ mod tests {
     use serde_json::json;
     use std::time::Duration;
 
-    fn fixture() -> WaylandInk {
-        WaylandInk {
-            base: Ink::new(1280, 720),
+    fn fixture() -> Captions {
+        Captions {
+            video: (1280, 720),
             background: None,
             typing: None,
             theme: Theme::parse("", (1., 1.)),
@@ -522,23 +533,28 @@ mod tests {
     #[test]
     fn general_reply_centers_over_window_and_subject_label_keeps_its_anchor() -> Result<()> {
         let mut ink = fixture();
-        ink.apply(&message(0, 0, "Voice control"))?;
+        let mut base = Ink::new(1280, 720);
+        ink.apply(&mut base, &message(0, 0, "Voice control"))?;
         let first = ink.typing.as_ref().unwrap();
         assert!((first.at.0 + first.label.pixel_size().0 as f64 / 2. - 524.).abs() < 1.);
         assert_eq!(first.at.1, 40.);
-        ink.apply(&message(240, 190, "Near this button"))?;
+        ink.apply(&mut base, &message(240, 190, "Near this button"))?;
         let next = ink.typing.as_ref().unwrap();
         assert_eq!(next.at, (240., 190.));
         assert_eq!(next.label.text().as_str(), "Near this button");
-        ink.apply(&json!({"type":"annotations.clear"}))?;
+        ink.apply(&mut base, &json!({"type":"annotations.clear"}))?;
         assert!(ink.delay().is_none());
         Ok(())
     }
     #[test]
     fn fades_then_releases_text_without_erasing_pointer_ink() -> Result<()> {
         let mut ink = fixture();
-        ink.apply(&json!({"type":"computer.ink","tool":"pen","points":[[50,50],[140,50]]}))?;
-        ink.apply(&message(0, 0, "שלום café ✦"))?;
+        let mut base = Ink::new(1280, 720);
+        ink.apply(
+            &mut base,
+            &json!({"type":"computer.ink","tool":"pen","points":[[50,50],[140,50]]}),
+        )?;
+        ink.apply(&mut base, &message(0, 0, "שלום café ✦"))?;
         let line = ink.typing.as_mut().unwrap();
         assert_eq!(line.hold, 4.);
         line.start -= Duration::from_secs_f64(line.duration + line.hold + 0.13);
@@ -549,13 +565,21 @@ mod tests {
         assert!(data.iter().all(|&v| v < 240));
         line.start -= Duration::from_secs(1);
         ink.tick();
-        assert!(ink.typing.is_none() && ink.base.surface.is_some());
+        assert!(ink.typing.is_none() && !base.is_empty());
         Ok(())
     }
     #[test]
     fn blocked_result_is_immediate_and_survives_routine_updates() -> Result<()> {
         let mut ink = fixture();
-        ink.caption("Blocked — Example", Tone::Error)?;
+        let mut base = Ink::new(1280, 720);
+        ink.apply(&mut base, &message(0, 0, "Existing reply"))?;
+        ink.status("Safety check…", StatusKind::SafetyCheck)?;
+        ink.status("", StatusKind::SafetyFinished)?;
+        assert_eq!(
+            ink.typing.as_ref().unwrap().label.text().as_str(),
+            "Existing reply"
+        );
+        ink.status("Blocked:   Example  ", StatusKind::SafetyBlocked)?;
         ink.caption("", Tone::Info)?;
         ink.caption("Ready", Tone::Info)?;
         let line = ink.typing.as_mut().unwrap();
@@ -567,7 +591,7 @@ mod tests {
         assert!(ink.typing.is_none());
         ink.caption("Ready", Tone::Info)?;
         assert_eq!(ink.typing.as_ref().unwrap().label.text().as_str(), "Ready");
-        ink.apply(&message(0, 0, "Reply"))?;
+        ink.apply(&mut base, &message(0, 0, "Reply"))?;
         ink.caption("", Tone::Info)?;
         assert_eq!(ink.typing.as_ref().unwrap().label.text().as_str(), "Reply");
         Ok(())
@@ -575,17 +599,23 @@ mod tests {
     #[test]
     fn fractional_scale_keeps_strokes_after_a_block_and_clears_both_layers() -> Result<()> {
         let mut ink = fixture();
+        let mut base = Ink::new(1280, 720);
         ink.theme.density = 1.25;
-        let render = |ink: &mut WaylandInk| ink.frame((1280, 720), (1600, 900));
-        render(&mut ink)?;
+        let render = |ink: &mut Captions, base: &Ink| ink.frame(base, (1280, 720), (1600, 900));
+        render(&mut ink, &base)?;
         ink.apply(
+            &mut base,
             &json!({"type":"computer.ink","tool":"pen","color":"blue","points":[[50,50],[140,50]]}),
         )?;
-        let initial = render(&mut ink)?.take_data()?;
+        let initial = render(&mut ink, &base)?.take_data()?;
         let pixel = (62 * 1600 + 100) * 4;
         assert!(initial[pixel] > initial[pixel + 2] && initial[pixel + 3] > 100);
-        ink.caption("Action blocked", Tone::Error)?;
-        let blocked = render(&mut ink)?.take_data()?;
+        ink.status("Blocked:   ", StatusKind::SafetyBlocked)?;
+        assert_eq!(
+            ink.typing.as_ref().unwrap().label.text().as_str(),
+            "Action blocked"
+        );
+        let blocked = render(&mut ink, &base)?.take_data()?;
         assert!(
             blocked
                 .chunks_exact(4)
@@ -593,16 +623,22 @@ mod tests {
         );
         ink.typing.as_mut().unwrap().start -= Duration::from_secs(6);
         ink.tick();
-        assert_eq!(&*render(&mut ink)?.take_data()?, &*initial);
-        ink.apply(&json!({"type":"annotations.clear"}))?;
-        assert!(render(&mut ink)?.take_data()?.iter().all(|&b| b == 0));
+        assert_eq!(&*render(&mut ink, &base)?.take_data()?, &*initial);
+        ink.apply(&mut base, &json!({"type":"annotations.clear"}))?;
+        assert!(
+            render(&mut ink, &base)?
+                .take_data()?
+                .iter()
+                .all(|&b| b == 0)
+        );
         Ok(())
     }
 
     #[test]
     fn mist_has_opaque_center_and_feathered_edges() -> Result<()> {
         let mut ink = fixture();
-        ink.apply(&message(100, 200, "Hello"))?;
+        let mut base = Ink::new(1280, 720);
+        ink.apply(&mut base, &message(100, 200, "Hello"))?;
         let img = ImageSurface::create(Format::ARgb32, 1280, 720)?;
         let line = ink.typing.as_ref().unwrap();
         let cr = Context::new(&img)?;

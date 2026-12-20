@@ -29,7 +29,7 @@ ShellRoot {
         interval: 25; repeat: true; running: true
         onTriggered: {
             root.ticks++
-            if (root.ticks > 680 || svc.failure) {
+            if (root.ticks > 680 || (svc.failure && root.step !== 14)) {
                 console.log("Failure", root.step, svc.phase, svc.triggerState, svc.failure)
                 Qt.quit()
                 return
@@ -100,6 +100,10 @@ ShellRoot {
                 if (svc.triggerState !== "off" || svc.phase !== "idle") return
                 // Stay alive past the simulated match and verify it is discarded.
                 if (root.ticks - root.disabledAt < 20) return
+                svc.start()
+                break
+            case 14: // A rejected offer reopens the panel with a specific error.
+                if (svc.phase !== "idle" || !view.opened || svc.failure !== "forbidden") return
                 console.log("LIFECYCLE_OK")
                 Qt.quit()
                 return

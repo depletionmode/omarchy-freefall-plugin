@@ -94,7 +94,7 @@ Item {
                 root.failure = code === 0 ? "" : "buildFailed"
                 root.show()
             } else if (code !== 0 && root.phase !== "stopping") {
-                root.failure = code === 73 ? "busy" : code === 74 ? "missing" : root.live ? "error" : "failed"
+                root.failure = code === 73 ? "busy" : code === 74 ? "missing" : code === 77 ? "forbidden" : root.live ? "error" : "failed"
                 root.show()
             }
             cooldown.restart()
